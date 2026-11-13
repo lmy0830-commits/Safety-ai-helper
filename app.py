@@ -1,3 +1,4 @@
+import html
 import json
 import os
 
@@ -153,8 +154,86 @@ def build_result(ai_risks: list[dict], photo_name: str | None) -> dict:
     }
 
 
+# ---------------- 화면 꾸미기 ----------------
+
+# 판정별 색 (글자는 그대로 두고 바탕색만 더한다. 흰 글자가 잘 읽히는 진한 색)
+JUDGMENT_COLORS = {"위험": "#c62828", "주의": "#b45309", "안전": "#2e7d32"}
+
+PAGE_STYLE = """
+<style>
+/* 한국어 낱말이 중간에서 끊기지 않게 한다 (예: '위험성평 / 가') */
+h1, h2, h3, .risk-table { word-break: keep-all; overflow-wrap: anywhere; }
+.risk-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.risk-table th, .risk-table td {
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    padding: 0.5rem 0.6rem;
+    text-align: left;
+    vertical-align: top;
+}
+.risk-table th { background: rgba(128, 128, 128, 0.12); font-weight: 600; }
+.risk-table .nowrap { white-space: nowrap; }
+.risk-table .center { text-align: center; }
+.judgment-badge {
+    display: inline-block;
+    padding: 0.1rem 0.6rem;
+    border-radius: 999px;
+    color: #ffffff;
+    font-weight: 700;
+    white-space: nowrap;
+}
+/* 휴대폰처럼 좁은 화면: 표 대신 카드처럼 한 줄씩 쌓아서 보여준다 */
+@media (max-width: 640px) {
+    .risk-table thead { display: none; }
+    .risk-table, .risk-table tbody, .risk-table tr, .risk-table td { display: block; width: 100%; }
+    .risk-table tr {
+        border: 1px solid rgba(128, 128, 128, 0.35);
+        border-radius: 0.5rem;
+        margin-bottom: 0.75rem;
+        padding: 0.25rem 0;
+    }
+    .risk-table td, .risk-table td.center { border: none; padding: 0.3rem 0.75rem; text-align: left; }
+    .risk-table td::before {
+        content: attr(data-label);
+        display: block;
+        font-size: 0.8rem;
+        opacity: 0.65;
+    }
+    /* 번호와 판정은 짧으니 이름표와 값을 한 줄에 붙여 보여준다 */
+    .risk-table td.compact { display: inline-block; width: auto; }
+    .risk-table td.compact::before { display: inline; margin-right: 0.4rem; }
+}
+</style>
+"""
+
+
+def render_result_table(rows: list[dict]) -> str:
+    """화면용 칸만 골라 표 HTML을 만든다. AI가 쓴 글은 안전하게 바꿔서 넣는다."""
+    header = "".join(f"<th class='nowrap'>{html.escape(field)}</th>" for field in DISPLAY_FIELDS)
+    body = []
+    for row in rows:
+        cells = []
+        for field in DISPLAY_FIELDS:
+            value = html.escape(str(row[field]))
+            label = html.escape(field)
+            if field == "판정":
+                color = JUDGMENT_COLORS.get(row[field], "#555555")
+                value = f"<span class='judgment-badge' style='background:{color}'>{value}</span>"
+                cells.append(f"<td class='nowrap center compact' data-label='{label}'>{value}</td>")
+            elif field == "번호":
+                cells.append(f"<td class='nowrap center compact' data-label='{label}'>{value}</td>")
+            else:
+                cells.append(f"<td data-label='{label}'>{value}</td>")
+        body.append("<tr>" + "".join(cells) + "</tr>")
+    return (
+        "<table class='risk-table'><thead><tr>" + header + "</tr></thead><tbody>"
+        + "".join(body)
+        + "</tbody></table>"
+    )
+
+
 # ---------------- 화면 ----------------
 
+st.html(PAGE_STYLE)
 st.title("AI 사업장 위험성평가 도우미")
 
 # (필수) 작업 상황 입력칸
@@ -188,10 +267,12 @@ if st.button("위험성평가 만들기", type="primary"):
                 st.caption("사진에 보이는 것을 우선 근거로, 적어주신 글을 보조 설명으로 분석했어요.")
             else:
                 st.caption("적어주신 글을 근거로 분석했어요.")
+            if photo:
+                # 올린 사진을 결과 표 위에 작게 보여준다
+                st.image(image_bytes, caption="올린 사진", width=240)
             if rows:
-                # 약속한 칸 중 화면용 칸만 골라서, 긴 글도 잘리지 않는 표로 보여준다
-                table_rows = [{field: row[field] for field in DISPLAY_FIELDS} for row in rows]
-                st.table(table_rows, hide_index=True)
+                # 약속한 칸 중 화면용 칸만 골라서, 판정에 색을 넣은 표로 보여준다
+                st.html(render_result_table(rows))
             else:
                 st.info("AI가 뚜렷한 위험요인을 찾지 못했어요. 작업 내용을 조금 더 자세히 적어 주세요.")
 
