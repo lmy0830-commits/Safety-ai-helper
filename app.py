@@ -11,22 +11,33 @@ load_dotenv()
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 MODEL_NAME = os.getenv("AI_MODEL") or DEFAULT_MODEL
 
-RISK_LEVELS = ["높음", "중간", "낮음"]
+# 판정은 이 셋 중 하나만 쓴다 (위험한 순서)
+JUDGMENTS = ["위험", "주의", "안전"]
+
+# 재해유형 예시 목록 (나중에 PM이 정한 전체 목록으로 바꾼다)
+ACCIDENT_TYPE_EXAMPLES = ["추락", "끼임", "부딪힘", "넘어짐", "맞음", "깔림", "베임", "감전", "화재", "폭발", "질식", "근골격계질환"]
+
+# 결과 약속: 위험요인 하나마다 이 순서로 칸을 둔다
+RESULT_FIELDS = ["번호", "재해유형", "내용", "판정", "근거", "관련체크리스트", "개선가이드"]
+# 화면 표에는 이 칸만 보여준다
+DISPLAY_FIELDS = ["번호", "재해유형", "내용", "판정", "개선가이드"]
 
 # AI에게 주는 기본 지시문
-SYSTEM_INSTRUCTION = """당신은 한국 산업안전 분야의 위험성평가를 돕는 도우미입니다.
-사용자가 알려준 작업에서 위험요인을 찾고, 위험도와 개선대책을 제안하세요.
+SYSTEM_INSTRUCTION = f"""당신은 한국 산업안전 분야의 위험성평가를 돕는 도우미입니다.
+사용자가 알려준 작업에서 위험요인을 찾고, 재해유형, 내용, 판정, 개선가이드를 적으세요.
 
 규칙:
 - 사진이 있으면 사진에 실제로 보이는 것을 가장 중요한 근거로 삼으세요. 글은 사진을 이해하기 위한 보조 설명으로만 쓰세요.
 - 사진과 글의 내용이 다르면 사진을 우선하세요.
 - 사진이 없으면 글을 근거로 판단하세요.
-- 위험도는 반드시 "높음", "중간", "낮음" 중 하나로만 적으세요.
-- 개선대책은 현장에서 바로 할 수 있는 구체적인 행동으로, 쉬운 한국어로 짧게 적으세요.
+- 재해유형은 {", ".join(ACCIDENT_TYPE_EXAMPLES)}처럼 짧은 이름 하나로 적으세요.
+- 내용은 어떤 상황에서 어떻게 다칠 수 있는지 한 문장으로 적으세요.
+- 판정은 반드시 "위험", "주의", "안전" 중 하나로만 적으세요.
+- 개선가이드는 현장에서 바로 할 수 있는 구체적인 행동으로, 쉬운 한국어로 짧게 적으세요.
 - 위험요인은 중요한 것부터 3~7개 정도 적으세요.
 - 사진 속 사람의 얼굴이나 신원, 회사 이름 같은 정보는 결과에 적지 마세요."""
 
-# AI가 돌려줄 결과의 모양 (표 칸에 맞춤)
+# AI가 돌려줄 모양 (AI는 이 4칸만 채우고, 번호·근거·관련체크리스트는 프로그램이 채운다)
 RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
@@ -35,11 +46,12 @@ RESPONSE_SCHEMA = {
             "items": {
                 "type": "object",
                 "properties": {
-                    "hazard": {"type": "string", "description": "위험요인"},
-                    "level": {"type": "string", "enum": RISK_LEVELS, "description": "위험도"},
-                    "measure": {"type": "string", "description": "개선대책"},
+                    "accident_type": {"type": "string", "description": "재해유형 (짧은 이름)"},
+                    "content": {"type": "string", "description": "내용"},
+                    "judgment": {"type": "string", "enum": JUDGMENTS, "description": "판정"},
+                    "guide": {"type": "string", "description": "개선가이드"},
                 },
-                "required": ["hazard", "level", "measure"],
+                "required": ["accident_type", "content", "judgment", "guide"],
             },
         }
     },
@@ -107,17 +119,38 @@ def analyze(work_text: str, image_bytes: bytes | None, image_mime: str | None, m
     except (ValueError, KeyError, TypeError):
         raise FriendlyError("AI가 결과를 표 모양으로 정리하지 못했어요. 한 번 더 눌러 주세요.")
 
-    rows = []
-    for item in risks:
-        level = item.get("level", "")
-        rows.append({
-            "위험요인": item.get("hazard", "").strip(),
-            "위험도": level if level in RISK_LEVELS else "중간",
-            "개선대책": item.get("measure", "").strip(),
+    return risks
+
+
+def build_result(ai_risks: list[dict], photo_name: str | None) -> dict:
+    """AI 결과를 팀이 약속한 모양으로 정리한다."""
+    items = []
+    for risk in ai_risks:
+        judgment = risk.get("judgment", "")
+        items.append({
+            "재해유형": str(risk.get("accident_type", "")).strip(),
+            "내용": str(risk.get("content", "")).strip(),
+            "판정": judgment if judgment in JUDGMENTS else "주의",
+            "개선가이드": str(risk.get("guide", "")).strip(),
         })
-    # 위험도 높은 것부터 보여준다
-    rows.sort(key=lambda r: RISK_LEVELS.index(r["위험도"]))
-    return rows
+    # 위험한 것부터 정렬한다
+    items.sort(key=lambda r: JUDGMENTS.index(r["판정"]))
+
+    numbered = []
+    for number, item in enumerate(items, start=1):
+        numbered.append({
+            "번호": number,
+            "재해유형": item["재해유형"],
+            "내용": item["내용"],
+            "판정": item["판정"],
+            "근거": "",  # 나중에 법령 자료 기능이 생기면 채운다
+            "관련체크리스트": [],  # 나중에 체크리스트 기능이 생기면 채운다
+            "개선가이드": item["개선가이드"],
+        })
+    return {
+        "사진파일": photo_name,  # 사진이 없으면 None (JSON으로는 null)
+        "위험요인": numbered,
+    }
 
 
 # ---------------- 화면 ----------------
@@ -144,18 +177,21 @@ if st.button("위험성평가 만들기", type="primary"):
         image_mime = photo.type if photo else None
         try:
             with st.spinner("AI가 위험요인을 찾고 있어요..."):
-                results = analyze(work_description.strip(), image_bytes, image_mime, MODEL_NAME)
+                ai_risks = analyze(work_description.strip(), image_bytes, image_mime, MODEL_NAME)
+            result = build_result(ai_risks, photo.name if photo else None)
         except Exception as e:  # 어떤 오류든 쉬운 안내로 바꿔서 보여준다
             st.info(friendly_message(e))
         else:
+            rows = result["위험요인"]
             st.subheader("위험성평가 결과")
             if photo:
                 st.caption("사진에 보이는 것을 우선 근거로, 적어주신 글을 보조 설명으로 분석했어요.")
             else:
                 st.caption("적어주신 글을 근거로 분석했어요.")
-            if results:
-                # 긴 글도 잘리지 않고 여러 줄로 다 보이는 표
-                st.table(results, hide_index=True)
+            if rows:
+                # 약속한 칸 중 화면용 칸만 골라서, 긴 글도 잘리지 않는 표로 보여준다
+                table_rows = [{field: row[field] for field in DISPLAY_FIELDS} for row in rows]
+                st.table(table_rows, hide_index=True)
             else:
                 st.info("AI가 뚜렷한 위험요인을 찾지 못했어요. 작업 내용을 조금 더 자세히 적어 주세요.")
 
