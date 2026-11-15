@@ -1,6 +1,8 @@
 import html
 import json
+import logging
 import os
+import re
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -64,28 +66,106 @@ class FriendlyError(Exception):
     """화면에 그대로 보여줘도 되는 쉬운 안내 문구를 담는 오류"""
 
 
+# ---------------- 오류 기록(로그) ----------------
+
+# 서버 기록에 남길 도구. 화면에는 나오지 않고, 앱을 실행한 창(또는 배포한 곳의 로그)에만 남는다.
+logger = logging.getLogger("safety_ai")
+if not logger.handlers:  # 화면이 새로 그려질 때마다 중복으로 붙지 않게 한 번만 설정
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+    logger.addHandler(_handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+
+# Google API 키 모양 (AIza로 시작하는 39글자)과 주소 속 key=... 부분
+_KEY_PATTERNS = [
+    re.compile(r"AIza[0-9A-Za-z_\-]{35,}"),
+    re.compile(r"(key=)(?!\[키 가림\])[^&\s\"']+", re.IGNORECASE),
+]
+
+
+def redact(text: str) -> str:
+    """기록에 남기기 전에 API 키로 보이는 부분을 모두 [키 가림]으로 바꾼다."""
+    api_key = os.getenv("AI_API_KEY")
+    if api_key:
+        text = text.replace(api_key, "[키 가림]")
+    for pattern in _KEY_PATTERNS:
+        text = pattern.sub(lambda m: (m.group(1) if m.groups() else "") + "[키 가림]", text)
+    return text
+
+
+# ---------------- 오류 원인 나누기 ----------------
+
+ERROR_KEY = "키 문제"
+ERROR_MODEL = "모델 이름 문제"
+ERROR_QUOTA = "한도 초과"
+ERROR_PHOTO = "사진 문제"
+ERROR_OTHER = "그 밖의 오류"
+
+
+def classify_error(error: Exception, has_photo: bool) -> str:
+    """오류를 5가지 원인 중 하나로 나눈다."""
+    if not isinstance(error, errors.APIError):
+        return ERROR_OTHER
+    code = error.code
+    status = (error.status or "").upper()
+    text = f"{error.message or ''} {error.details or ''}".lower()
+
+    if code == 429 or status == "RESOURCE_EXHAUSTED":
+        return ERROR_QUOTA
+    # 잘못된 키는 400으로 오는 경우가 많아서, 메시지 내용으로도 확인한다
+    if (
+        code in (401, 403)
+        or status in ("UNAUTHENTICATED", "PERMISSION_DENIED")
+        or "api key" in text
+        or "api_key" in text
+    ):
+        return ERROR_KEY
+    if code == 404 or ("model" in text and ("not found" in text or "not supported" in text)):
+        return ERROR_MODEL
+    if code == 400 and (has_photo or any(word in text for word in ("image", "mime", "inline_data"))):
+        return ERROR_PHOTO
+    return ERROR_OTHER
+
+
+def log_error(error: Exception, category: str, has_photo: bool) -> None:
+    """진짜 원인을 서버 기록에 남긴다. 키 값과 사용자가 적은 글은 남기지 않는다."""
+    if isinstance(error, errors.APIError):
+        detail = f"code={error.code} status={error.status} message={error.message}"
+    else:
+        detail = f"message={error}"
+    logger.error(
+        redact(
+            f"AI 호출 실패 | 원인={category} | 오류종류={type(error).__name__} | "
+            f"{detail} | 사진={'있음' if has_photo else '없음'} | 모델={MODEL_NAME}"
+        )
+    )
+
+
+def friendly_message(error: Exception, category: str) -> str:
+    """원인에 맞는 쉬운 한국어 안내 (원래 오류 내용은 화면에 보여주지 않는다)"""
+    if isinstance(error, FriendlyError):
+        return str(error)
+    if category == ERROR_KEY:
+        return (
+            "AI 열쇠(API 키)에 문제가 있어서 분석하지 못했어요. 키가 틀렸거나, 만료됐거나, 사용 권한이 없을 수 있어요. "
+            "관리자에게 알려 주세요. (관리자: AI_API_KEY 설정을 확인해 주세요)"
+        )
+    if category == ERROR_MODEL:
+        return (
+            "AI 모델 이름에 문제가 있어서 분석하지 못했어요. 관리자에게 알려 주세요. "
+            f"(관리자: AI_MODEL 설정 '{MODEL_NAME}'이 맞는지 확인해 주세요)"
+        )
+    if category == ERROR_QUOTA:
+        return "오늘 쓸 수 있는 AI 사용량을 다 썼어요. 오후 5시 이후에 다시 시도해 주세요."
+    if category == ERROR_PHOTO:
+        return "올린 사진을 AI가 읽지 못했어요. 다른 사진(JPG, PNG)으로 바꾸거나, 사진 없이 다시 해 보세요."
+    return "AI 분석 중에 문제가 생겼어요. 잠시 뒤에 다시 눌러 주세요. 계속 안 되면 관리자에게 알려 주세요."
+
+
 @st.cache_resource
 def get_client(api_key: str) -> genai.Client:
     return genai.Client(api_key=api_key)
-
-
-def friendly_message(error: Exception) -> str:
-    """어려운 오류를 쉬운 한국어 안내로 바꾼다 (원래 오류 내용은 보여주지 않는다)"""
-    if isinstance(error, FriendlyError):
-        return str(error)
-    if isinstance(error, errors.APIError):
-        code = error.code
-        if code == 429:
-            return "지금은 AI 사용 한도를 넘었어요. 잠시(1~2분) 뒤에 다시 눌러 주세요. 계속 안 되면 오늘 쓸 수 있는 양을 다 쓴 것일 수 있어요."
-        if code in (401, 403):
-            return "AI 열쇠(API 키)가 맞지 않거나 사용 권한이 없어요. .env 파일의 AI_API_KEY를 다시 확인해 주세요."
-        if code == 404:
-            return f"'{MODEL_NAME}'라는 AI 모델을 찾지 못했어요. .env 파일의 AI_MODEL 이름을 확인해 주세요."
-        if code == 400:
-            return "AI가 요청을 이해하지 못했어요. 사진이 너무 크거나 형식이 맞지 않을 수 있어요. 사진 없이 다시 해 보거나, 다른 사진으로 해 주세요."
-        if code is not None and code >= 500:
-            return "AI 서비스가 지금 바빠서 응답하지 못했어요. 잠시 뒤에 다시 눌러 주세요."
-    return "AI 분석 중에 문제가 생겼어요. 인터넷 연결을 확인하고 잠시 뒤에 다시 눌러 주세요."
 
 
 @st.cache_data(show_spinner=False, max_entries=100)
@@ -258,8 +338,10 @@ if st.button("위험성평가 만들기", type="primary"):
             with st.spinner("AI가 위험요인을 찾고 있어요..."):
                 ai_risks = analyze(work_description.strip(), image_bytes, image_mime, MODEL_NAME)
             result = build_result(ai_risks, photo.name if photo else None)
-        except Exception as e:  # 어떤 오류든 쉬운 안내로 바꿔서 보여준다
-            st.info(friendly_message(e))
+        except Exception as e:  # 어떤 오류든 원인을 기록하고, 화면에는 쉬운 안내를 보여준다
+            category = classify_error(e, has_photo=photo is not None)
+            log_error(e, category, has_photo=photo is not None)
+            st.info(friendly_message(e, category))
         else:
             rows = result["위험요인"]
             st.subheader("위험성평가 결과")
