@@ -73,7 +73,7 @@ st.caption("하나 이상 적어야 다음으로 넘어갈 수 있어요.")
 
 # ---------------- 저장하고 다음으로 ----------------
 st.divider()
-if st.button("다음: 관련 법령 보기", type="primary", use_container_width=True):
+if st.button("다음: 관련 법령 보기", type="primary", width="stretch"):
     main_tasks = clean_tasks(tasks)  # 빈칸과 중복은 뺀다
     if not main_tasks:
         st.warning("주요 작업을 하나 이상 적어 주세요.")
@@ -83,12 +83,7 @@ if st.button("다음: 관련 법령 보기", type="primary", use_container_width
             "근로자수": int(workers),
             "주요작업": main_tasks,
         }
-        st.success("사업장 정보를 저장했어요. 법령 안내(2단계)는 만드는 중이라, 지금은 체크리스트로 바로 가요.")
-        # 2단계 법령 화면(② AI)이 생기면 아래 줄로 바로 넘어가게 한다
-        # st.switch_page("pages/2_관련법령.py")
-
-if st.session_state.get("사업장"):
-    # 2단계 법령 화면이 생기기 전까지는 3단계 체크리스트로 바로 이어준다 (② AI)
-    st.page_link("pages/3_체크리스트만들기.py", label="3단계 체크리스트 만들기로 가기", icon="➡️")
+        # 저장하면 바로 2단계 법령 화면으로 넘어간다 (② AI)
+        st.switch_page("pages/2_관련법령.py")
 
 st.caption("AI 결과는 참고용 초안입니다. 최종 판단은 사업주와 안전 전문가가 확인해 주세요.")
