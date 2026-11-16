@@ -37,7 +37,7 @@ if st.session_state.get("체크리스트_사업장") != site:
     st.session_state.pop("체크리스트", None)
 
 st.divider()
-if st.button("체크리스트 만들기", type="primary", use_container_width=True):
+if st.button("체크리스트 만들기", type="primary", width="stretch"):
     if not has_api_key():
         st.warning("AI 열쇠(API 키)가 설정되어 있지 않아요. 관리자에게 알려 주세요.")
     else:
