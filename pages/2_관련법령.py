@@ -69,5 +69,6 @@ st.caption(
 )
 
 st.divider()
-st.page_link("pages/3_체크리스트만들기.py", label="다음: 체크리스트 만들기", icon="➡️")
+if st.button("다음: 체크리스트 만들기", type="primary", width="stretch"):
+    st.switch_page("pages/3_체크리스트만들기.py")
 st.caption("이 안내는 참고용입니다. 법적 판단은 전문가의 확인이 필요합니다.")
