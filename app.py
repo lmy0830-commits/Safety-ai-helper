@@ -14,7 +14,6 @@ from ai.common import (
     has_api_key,
     logger,
 )
-from ai.checklist import generate_checklist, list_industries
 
 # 판정은 이 셋 중 하나만 쓴다 (위험한 순서)
 JUDGMENTS = ["위험", "주의", "안전"]
@@ -331,40 +330,3 @@ if st.button("위험성평가 만들기", type="primary"):
 # 맨 아래 안내 문구
 st.divider()
 st.caption("AI 결과는 참고용입니다. 최종 판단은 사업주와 안전 전문가의 확인이 필요합니다.")
-
-
-# ---------------- 체크리스트 생성 (시험용) ----------------
-# ai/checklist.py가 잘 동작하는지 확인하는 칸. 나중에 정식 화면(pages/)이 생기면 지운다.
-
-with st.expander("체크리스트 생성 (시험용)"):
-    try:
-        industries = list_industries()
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as settings_error:
-        logger.error(f"업종 설정 읽기 실패 | 오류종류={type(settings_error).__name__} | message={settings_error}")
-        industries = []
-        st.info("업종 설정 파일을 읽지 못했어요. 관리자에게 알려 주세요. (관리자: 설정/재해유형.json을 확인해 주세요)")
-
-    if industries:
-        cl_industry = st.selectbox("업종", industries, key="cl_industry")
-        cl_workers = st.number_input("근로자 수", min_value=1, value=10, step=1, key="cl_workers")
-        cl_tasks_text = st.text_area(
-            "주요 작업 (쉼표나 줄바꿈으로 여러 개)",
-            placeholder="예: 지게차 하역, 컨베이어 포장",
-            key="cl_tasks",
-        )
-
-        if st.button("체크리스트 만들기", key="cl_button"):
-            cl_tasks = [t for t in cl_tasks_text.replace("\n", ",").split(",") if t.strip()]
-            if not cl_tasks:
-                st.warning("주요 작업을 하나 이상 적어 주세요.")
-            elif not has_api_key():
-                st.warning("AI 열쇠(API 키)가 설정되어 있지 않아요. .env 파일에 AI_API_KEY를 넣어 주세요.")
-            else:
-                try:
-                    with st.spinner("AI가 체크리스트를 만들고 있어요..."):
-                        checklist = generate_checklist(cl_industry, int(cl_workers), cl_tasks)
-                except Exception as e:  # 위험 평가와 같은 방식으로 원인 기록 + 쉬운 안내
-                    st.info(handle_ai_error(e, task="체크리스트"))
-                else:
-                    st.caption(f"항목 {len(checklist)}개 · 근거·결과·메모는 아직 빈칸이에요.")
-                    st.table(checklist, hide_index=True)

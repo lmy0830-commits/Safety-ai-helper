@@ -83,8 +83,12 @@ if st.button("다음: 관련 법령 보기", type="primary", use_container_width
             "근로자수": int(workers),
             "주요작업": main_tasks,
         }
-        st.success("사업장 정보를 저장했어요. 다음 단계 화면은 아직 만드는 중이에요.")
+        st.success("사업장 정보를 저장했어요. 법령 안내(2단계)는 만드는 중이라, 지금은 체크리스트로 바로 가요.")
         # 2단계 법령 화면(② AI)이 생기면 아래 줄로 바로 넘어가게 한다
         # st.switch_page("pages/2_관련법령.py")
+
+if st.session_state.get("사업장"):
+    # 2단계 법령 화면이 생기기 전까지는 3단계 체크리스트로 바로 이어준다 (② AI)
+    st.page_link("pages/3_체크리스트만들기.py", label="3단계 체크리스트 만들기로 가기", icon="➡️")
 
 st.caption("AI 결과는 참고용 초안입니다. 최종 판단은 사업주와 안전 전문가가 확인해 주세요.")
