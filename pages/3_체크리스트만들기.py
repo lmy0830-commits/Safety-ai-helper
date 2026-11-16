@@ -3,7 +3,8 @@
 1단계에서 저장한 st.session_state["사업장"]을 꺼내 AI 체크리스트를 만들고,
 결과를 st.session_state["체크리스트"]에 담아 4단계 점검 화면(③ 화면)이 꺼내 쓰게 한다.
 형식은 기능설계메모 v2의 데이터 약속을 따른다:
-    [{"번호": 1, "항목": "...", "근거": "", "출처": "AI생성", "결과": "", "메모": ""}, ...]
+    [{"번호": 1, "항목": "...", "근거": "산업안전보건기준에 관한 규칙 제42조(추락의 방지)", "출처": "AI생성", "결과": "", "메모": ""}, ...]
+근거는 설정/법령.json에 있는 조항에서만 고른다(맞는 조항이 없으면 빈칸).
 """
 
 import streamlit as st
@@ -53,9 +54,13 @@ if st.button("체크리스트 만들기", type="primary", width="stretch"):
 checklist = st.session_state.get("체크리스트")
 if checklist:
     st.subheader("점검 체크리스트")
-    st.caption(f"항목 {len(checklist)}개 · 근거는 법령 안내 기능이 생기면 채워져요.")
+    filled = sum(1 for row in checklist if row.get("근거"))
+    st.caption(
+        f"항목 {len(checklist)}개 · 근거가 붙은 항목 {filled}개. "
+        "근거는 2단계 법령 표에 있는 조항에서만 골라요. 맞는 조항이 없으면 \"-\"로 보여요."
+    )
     st.table(
-        [{"번호": row["번호"], "항목": row["항목"]} for row in checklist],
+        [{"번호": row["번호"], "항목": row["항목"], "근거": row.get("근거") or "-"} for row in checklist],
         hide_index=True,
     )
     st.success("체크리스트를 저장했어요. 다음 단계(체크리스트 점검)는 만드는 중이에요.")
