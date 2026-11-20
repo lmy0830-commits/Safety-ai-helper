@@ -16,7 +16,7 @@ from pathlib import Path
 import streamlit as st
 
 from ai.common import MODEL_NAME, PROJECT_ROOT, FriendlyError, call_ai_json, logger
-from ai.laws import article_label, load_laws
+from ai.laws import basis_candidates, candidates_text, pick_basis
 
 # AI 지시문 파일 (고칠 때는 새 버전 파일을 만들고 이 이름을 바꾼다)
 PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / "체크리스트_v2.md"
@@ -86,17 +86,6 @@ def clean_tasks(main_tasks: list[str]) -> list[str]:
     return result
 
 
-def basis_candidates(industry: str, laws: dict | None = None) -> list[dict]:
-    """근거 후보 = 그 업종의 조항 + 모든 업종 공통 조항. 목록 순서(1부터)가 AI가 고를 번호다."""
-    laws = laws or load_laws()
-    candidates = []
-    for row in laws["업종별"].get(industry, []):
-        candidates.append({"조항": article_label(row), "확인할것": f"{row.get('주요작업', '')}: {row.get('사진판단포인트', '')}", "구분": "업종"})
-    for row in laws["공통"]:
-        candidates.append({"조항": article_label(row), "확인할것": row.get("내용", ""), "구분": "공통"})
-    return candidates
-
-
 def build_request_text(
     industry: str, worker_count: int, main_tasks: list[str], settings: dict, candidates: list[dict]
 ) -> str:
@@ -112,10 +101,7 @@ def build_request_text(
         f"- 근로자 수: {worker_count}명\n"
         f"- 주요 작업:\n{task_lines}\n\n"
         f"[중점 재해유형] ({industry}에서 자주 나오는 유형)\n" + "\n".join(focus_lines) + "\n\n"
-        "[근거 후보] (번호. [업종/공통] 조항 - 확인할 것)\n"
-        + "\n".join(
-            f"{no}. [{c['구분']}] {c['조항']} - {c['확인할것']}" for no, c in enumerate(candidates, start=1)
-        )
+        "[근거 후보] (번호. [업종/공통] 조항 - 확인할 것)\n" + candidates_text(candidates)
     )
 
 
@@ -185,7 +171,7 @@ def generate_checklist(industry: str, worker_count: int, main_tasks: list[str]) 
     checklist = []
     for number, (question, basis_no) in enumerate(pairs, start=1):
         # 후보 목록에 있는 번호일 때만 그 조항 이름을 넣는다 (0이나 없는 번호는 빈칸)
-        basis = candidates[basis_no - 1]["조항"] if 1 <= basis_no <= len(candidates) else ""
+        basis = pick_basis(candidates, basis_no)
         checklist.append(
             {
                 "번호": number,
