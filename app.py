@@ -28,7 +28,7 @@ PAGES = [
     st.Page("pages/3_체크리스트만들기.py", title="3 체크리스트 만들기", url_path="checklist"),
     st.Page(coming_soon("4 / 6 · 체크리스트 점검", "③ 화면"), title="4 체크리스트 점검", url_path="check"),
     st.Page("pages/5_현장위험평가.py", title="5 현장 위험 평가", url_path="risk"),
-    st.Page(coming_soon("6 / 6 · 보고서 다운로드", "② AI·배포, ④ 보고서·홍보"), title="6 보고서 다운로드", url_path="report"),
+    st.Page("pages/6_보고서다운로드.py", title="6 보고서 다운로드", url_path="report"),
 ]
 
 st.sidebar.caption("AI 사업장 위험성평가 도우미")
