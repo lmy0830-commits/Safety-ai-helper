@@ -505,6 +505,10 @@ if original:
                     detail[col] = detail[col].map(J.display_name)
                 st.dataframe(detail, hide_index=True, width="stretch")
 
+        st.divider()
+        if st.button("다음: 보고서 다운로드", type="primary", width="stretch"):
+            st.switch_page("pages/6_보고서다운로드.py")
+
 # 맨 아래 안내 문구
 st.divider()
 st.caption("AI 결과는 참고용입니다. 최종 판단은 사업주와 안전 전문가의 확인이 필요합니다.")
