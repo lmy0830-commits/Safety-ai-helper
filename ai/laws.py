@@ -50,3 +50,42 @@ def laws_for(industry: str, main_tasks: list[str], data: dict | None = None) -> 
         result.append({**row, "관련": related})
     result.sort(key=lambda r: not r["관련"])  # 관련 있는 줄을 위로 (나머지 순서는 그대로)
     return result
+
+
+def basis_candidates(industry: str | None, laws: dict | None = None) -> list[dict]:
+    """근거 후보 = 그 업종의 조항 + 모든 업종 공통 조항. 목록 순서(1부터)가 AI가 고를 번호다.
+    업종을 모르면(None) 모든 업종의 조항을 겹치지 않게 넣는다."""
+    laws = laws or load_laws()
+    if industry:
+        rows = laws["업종별"].get(industry, [])
+    else:
+        rows = [row for group in laws["업종별"].values() for row in group]
+    candidates, seen = [], set()
+    for row in rows:
+        label = article_label(row)
+        if label in seen:
+            continue
+        seen.add(label)
+        candidates.append({"조항": label, "확인할것": f"{row.get('주요작업', '')}: {row.get('사진판단포인트', '')}", "구분": "업종"})
+    for row in laws["공통"]:
+        label = article_label(row)
+        if label not in seen:
+            seen.add(label)
+            candidates.append({"조항": label, "확인할것": row.get("내용", ""), "구분": "공통"})
+    return candidates
+
+
+def candidates_text(candidates: list[dict]) -> str:
+    """AI에게 보여줄 근거 후보 목록 글"""
+    return "\n".join(
+        f"{no}. [{c['구분']}] {c['조항']} - {c['확인할것']}" for no, c in enumerate(candidates, start=1)
+    )
+
+
+def pick_basis(candidates: list[dict], number) -> str:
+    """AI가 고른 번호의 조항 이름. 0·없는 번호·숫자가 아닌 값이면 빈칸."""
+    try:
+        number = int(number)
+    except (TypeError, ValueError):
+        return ""
+    return candidates[number - 1]["조항"] if 1 <= number <= len(candidates) else ""

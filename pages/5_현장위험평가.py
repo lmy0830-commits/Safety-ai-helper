@@ -1,7 +1,9 @@
+import copy
 import html
 import json
 from pathlib import Path
 
+import pandas as pd
 import streamlit as st
 from google.genai import types
 
@@ -15,25 +17,20 @@ from ai.common import (
     has_api_key,
     logger,
 )
+# 판정 기준(3단계 판단법)과 근거 후보(설정/법령.json)
+from ai import judgment as J
+from ai.laws import basis_candidates, candidates_text, pick_basis
 
-# 판정은 이 셋 중 하나만 쓴다 (위험한 순서)
-JUDGMENTS = ["위험", "주의", "안전"]
-# 판정별 허용 여부 (11/15 팀 결정). 엑셀 보고서의 "허용 여부" 칸도 이 값을 쓴다.
-ALLOWANCE = {
-    "위험": "허용 불가 (바로 개선)",
-    "주의": "허용 불가 (기한 안에 개선)",
-    "안전": "허용 가능",
-}
-
-
-def allowance_for(judgment: str) -> str:
-    """판정으로 허용 여부를 정한다. 모르는 값이면 조심하는 쪽(허용 불가)으로."""
-    return ALLOWANCE.get(judgment, ALLOWANCE["주의"])
-
-# 결과 약속: 위험요인 하나마다 이 순서로 칸을 둔다
-RESULT_FIELDS = ["번호", "재해유형", "내용", "판정", "근거", "관련체크리스트", "개선가이드"]
-# 화면 표에는 이 칸만 보여준다
-DISPLAY_FIELDS = ["번호", "재해유형", "내용", "판정", "개선가이드"]
+# 결과 약속: 위험요인 하나마다 이 순서로 칸을 둔다 (11/18 결정 메모 4절, 11/20 보고서 양식 v3)
+# 판정·AI 원안 위험성·개선 후 위험성은 상/중/하 중 하나
+RESULT_FIELDS = [
+    "번호", "작업", "찾은 경로", "재해유형", "내용", "근거",
+    "현재 안전조치", "안전조치 상태", "다치면", "판정", "판단 이유", "허용 여부", "AI 원안 위험성",
+    "관련체크리스트", "개선가이드", "대책 유형", "잠정 조치", "개선 후 안전조치 상태", "개선 후 위험성",
+]
+# 화면 표에 보여줄 칸과 화면 이름
+DISPLAY_FIELDS = [("번호", "번호"), ("재해유형", "재해유형"), ("내용", "유해·위험요인"),
+                  ("판정", "위험성"), ("판단 이유", "판단 이유"), ("개선가이드", "감소대책")]
 
 # ---------------- 재해유형 (PM 설정 파일에서 읽기만 한다) ----------------
 
@@ -55,7 +52,8 @@ def load_accident_types(path: Path = ACCIDENT_TYPES_PATH) -> dict:
 
 
 def build_system_instruction(config: dict) -> str:
-    """AI 기본 지시문. 재해유형 목록과 구분원칙은 설정 파일 내용을 그대로 넣는다."""
+    """AI 기본 지시문. 재해유형 목록과 구분원칙은 설정 파일 내용을 그대로 넣는다.
+    AI는 상·중·하를 직접 고르지 않고, 안전조치 상태와 다치면을 고른다 (판정은 프로그램이 표로 정함)."""
     principle_lines = "\n".join(f"- {p}" for p in config["principles"])
     type_lines = []
     for t in config["types"]:
@@ -65,30 +63,46 @@ def build_system_instruction(config: dict) -> str:
             line += f" (헷갈리는 유형: {confusing})"
         type_lines.append(line)
     type_lines = "\n".join(type_lines)
+    states = " / ".join(J.SAFETY_STATES)
+    severities = " / ".join(J.SEVERITIES)
+    measure_types = " → ".join(J.MEASURE_TYPES)
 
     return f"""당신은 한국 산업안전 분야의 위험성평가를 돕는 도우미입니다.
-사용자가 알려준 작업에서 위험요인을 찾고, 재해유형, 내용, 판정, 개선가이드를 적으세요.
+사용자가 알려준 작업에서 위험요인을 찾고, 위험요인마다 아래 칸을 채우세요.
+판정 방법은 고용노동부 위험성평가의 "위험성 수준 3단계 판단법"입니다. 상·중·하는 프로그램이 정하니, 당신은 안전조치 상태와 다치면을 정확히 고르세요.
 
 규칙:
 - 사진이 있으면 사진에 실제로 보이는 것을 가장 중요한 근거로 삼으세요. 글은 사진을 이해하기 위한 보조 설명으로만 쓰세요.
-- 사진과 글의 내용이 다르면 사진을 우선하세요.
-- 사진이 없으면 글을 근거로 판단하세요.
-- 재해유형은 아래 [재해유형 목록]에 있는 이름 하나를 글자 그대로 쓰세요. 맞는 것이 없으면 "{OTHER_TYPE}"를 쓰세요.
-- 재해유형을 고를 때는 아래 [구분원칙]을 따르세요.
-- 내용은 어떤 상황에서 어떻게 다칠 수 있는지 한 문장으로 적으세요.
-- 판정은 반드시 "위험", "주의", "안전" 중 하나로만 적고, 아래 [판정 기준]을 따르세요.
-- 개선가이드는 현장에서 바로 할 수 있는 구체적인 행동으로, 쉬운 한국어로 짧게 적으세요.
+- 사진과 글의 내용이 다르면 사진을 우선하세요. 사진이 없으면 글을 근거로 판단하세요.
+- 작업: 위험요인이 나오는 작업 이름을 짧게 쓰세요. [주요 작업]이 있으면 그 이름 중에서 고르세요.
+- 재해유형: 아래 [재해유형 목록]에 있는 이름 하나를 글자 그대로 쓰세요. 맞는 것이 없으면 "{OTHER_TYPE}". 고를 때는 [구분원칙]을 따르세요.
+- 내용(유해·위험요인): 어떤 상황에서 어떻게 다칠 수 있는지 한 문장.
+- 현재 안전조치: 사진이나 글에서 확인되는 안전조치를 짧게. 확인되는 것이 없으면 "확인되지 않음".
 - 위험요인은 중요한 것부터 3~7개 정도 적으세요.
 - 사진 속 사람의 얼굴이나 신원, 회사 이름 같은 정보는 결과에 적지 마세요.
 
-[판정 기준]
-- 위험: 사망·중상으로 이어질 수 있는데 안전조치가 없음 (예: 난간 없는 고소작업, 덮개 없는 회전부, 노출된 충전부). 허용 불가, 바로 작업을 멈추고 개선해야 함
-- 주의: 안전조치가 있지만 부족하거나, 가벼운 부상 가능 (예: 미끄럼 표지는 있으나 바닥 젖음, 보호구 일부 미착용). 허용 불가, 정해진 기한 안에 개선해야 함
-- 안전: 필요한 안전조치가 갖춰져 있음. 허용 가능, 현재 상태를 유지하고 정기 점검
-- 안전조치가 있는지 사진이나 글로 확인할 수 없을 때는 이렇게 판정:
-  - 사망·중상으로 이어질 수 있는 위험(떨어짐, 물체에 맞음, 끼임, 감전 등)은 안전조치가 있다고 확인되지 않으면 위험
-  - 가벼운 부상 위험은 안전조치를 확인할 수 없으면 주의
-  - 안전은 필요한 안전조치가 갖춰진 것이 사진이나 글로 확인될 때만
+[안전조치 상태] ({states} 중 하나)
+- 없음: 필요한 안전조치가 없거나, 사진이나 글로 확인할 수 없음
+- 불충분: 안전조치가 있지만 부족하거나, 쉽게 해제·무시할 수 있음 (예: 덮개가 열려 있음, 보호구 일부 미착용)
+- 잘 되어 있음: 필요한 안전조치가 갖춰진 것이 사진이나 글로 확인될 때만
+- 확인할 수 없으면 반드시 "없음"으로 고르세요. 특히 사망·중상으로 이어질 수 있는 위험(떨어짐, 물체에 맞음, 끼임, 감전 등)은 안전조치가 확인되지 않으면 "없음"입니다.
+
+[다치면] ({severities} 중 하나, 사고가 나면 보통 어느 정도로 다치는지)
+- 사망·장애: 죽거나 손가락 절단·영구 장애가 남을 수 있음 (예: 높은 곳에서 떨어짐, 회전부 끼임, 감전, 차량에 부딪힘)
+- 휴업: 치료 때문에 하루 이상 일을 쉬어야 하는 부상 (예: 골절, 깊은 베임)
+- 가벼운 부상: 일을 쉬지 않아도 되는 부상 (예: 가벼운 타박상, 작은 찰과상)
+
+[판단 이유]
+- 안전조치 상태와 다치면을 그렇게 고른 이유를 한 줄로. 사진이나 글에서 본 것을 적으세요.
+
+[감소대책]
+- 개선가이드: 현장에서 할 수 있는 구체적인 대책을 쉬운 한국어로 짧게.
+- 대책 유형: {measure_types} 중 하나. 이 순서로 먼저 검토하세요. 위험이 크면 작업 방법을 바꾸거나 안전시설을 설치하는 대책을 먼저 쓰고, 보호구만으로 끝내지 마세요.
+- 잠정 조치: 개선이 끝나기 전까지 임시로 할 일 (예: 출입 제한, 표지 설치, 해당 구간 운전 중지). 짧게.
+- 개선 후 안전조치 상태: 대책을 하면 안전조치 상태가 어떻게 되는지 ({states} 중 하나). 보통 "잘 되어 있음".
+
+[근거]
+- [근거 후보]에서 이 위험요인과 직접 맞는 조항의 번호를 하나 고르세요. 딱 맞는 조항이 없으면 0. 후보에 없는 번호를 만들지 마세요.
 
 [구분원칙]
 {principle_lines}
@@ -97,9 +111,24 @@ def build_system_instruction(config: dict) -> str:
 {type_lines}"""
 
 
+def build_request_text(work_text: str, site: dict | None, candidates: list[dict], has_photo: bool) -> str:
+    """AI에게 보낼 글: 작업 상황, (있으면) 1단계 사업장 정보, 근거 후보"""
+    parts = []
+    if has_photo:
+        parts.append(f"[주요 근거: 위 사진]\n[보조 설명: 작업 상황]\n{work_text}")
+    else:
+        parts.append(f"[작업 상황]\n{work_text}")
+    if site:
+        tasks = ", ".join(site.get("주요작업", []))
+        parts.append(f"[사업장 정보]\n- 업종: {site.get('업종', '')}\n[주요 작업]\n{tasks}")
+    parts.append("[근거 후보] (번호. [업종/공통] 조항 - 확인할 것)\n" + candidates_text(candidates))
+    return "\n\n".join(parts)
+
+
 def build_response_schema(type_names: list[str]) -> dict:
-    """AI가 돌려줄 모양. AI는 4칸만 채우고, 번호·근거·관련체크리스트는 프로그램이 채운다.
-    재해유형은 목록에 있는 이름만 고를 수 있게 막아 둔다."""
+    """AI가 돌려줄 모양. 정해진 값만 쓰는 칸은 목록에서만 고르게 막아 둔다.
+    번호·판정·허용 여부·근거 문구·찾은 경로는 프로그램이 채운다."""
+    text = {"type": "string"}
     return {
         "type": "object",
         "properties": {
@@ -108,12 +137,23 @@ def build_response_schema(type_names: list[str]) -> dict:
                 "items": {
                     "type": "object",
                     "properties": {
+                        "task": {**text, "description": "작업"},
                         "accident_type": {"type": "string", "enum": type_names, "description": "재해유형"},
-                        "content": {"type": "string", "description": "내용"},
-                        "judgment": {"type": "string", "enum": JUDGMENTS, "description": "판정"},
-                        "guide": {"type": "string", "description": "개선가이드"},
+                        "content": {**text, "description": "내용(유해·위험요인)"},
+                        "current_measures": {**text, "description": "현재 안전조치"},
+                        "safety_state": {"type": "string", "enum": J.SAFETY_STATES, "description": "안전조치 상태"},
+                        "severity": {"type": "string", "enum": J.SEVERITIES, "description": "다치면"},
+                        "reason": {**text, "description": "판단 이유"},
+                        "guide": {**text, "description": "개선가이드(감소대책)"},
+                        "measure_type": {"type": "string", "enum": J.MEASURE_TYPES, "description": "대책 유형"},
+                        "interim": {**text, "description": "잠정 조치"},
+                        "after_state": {"type": "string", "enum": J.SAFETY_STATES, "description": "개선 후 안전조치 상태"},
+                        "basis_no": {"type": "integer", "description": "[근거 후보] 번호, 없으면 0"},
                     },
-                    "required": ["accident_type", "content", "judgment", "guide"],
+                    "required": [
+                        "task", "accident_type", "content", "current_measures", "safety_state", "severity",
+                        "reason", "guide", "measure_type", "interim", "after_state", "basis_no",
+                    ],
                 },
             }
         },
@@ -132,7 +172,7 @@ except (OSError, ValueError, KeyError, TypeError, AttributeError) as config_erro
 
 @st.cache_data(show_spinner=False, max_entries=100)
 def analyze(
-    work_text: str,
+    request_text: str,
     image_bytes: bytes | None,
     image_mime: str | None,
     model_name: str,
@@ -140,62 +180,98 @@ def analyze(
     response_schema: dict,
 ) -> list[dict]:
     """같은 글·사진·모델·지시문으로 다시 누르면 AI를 다시 부르지 않고 저장해 둔 결과를 쓴다.
-    (PM이 재해유형 파일을 바꾸면 지시문이 달라지므로 새로 부른다)
+    (PM이 재해유형·법령 파일을 바꾸면 지시문이나 요청 글이 달라지므로 새로 부른다)
     오류가 나면 저장하지 않으므로, 다음에 누를 때 다시 시도한다."""
     # 사진과 글을 한 번의 호출로 함께 보낸다
     contents = []
     if image_bytes:
         contents.append(types.Part.from_bytes(data=image_bytes, mime_type=image_mime))
-        contents.append(f"[주요 근거: 위 사진]\n[보조 설명: 작업 상황]\n{work_text}")
-    else:
-        contents.append(f"[작업 상황]\n{work_text}")
+    contents.append(request_text)
 
     data = call_ai_json(contents, system_instruction, response_schema, model_name)
     try:
         risks = data["risks"]
-    except KeyError:
+    except (KeyError, TypeError):
         raise FriendlyError("AI가 결과를 표 모양으로 정리하지 못했어요. 한 번 더 눌러 주세요.")
-
     return risks
 
 
-def build_result(ai_risks: list[dict], photo_name: str | None, allowed_types: list[str]) -> dict:
+def _pick(value, allowed: list[str], default: str) -> str:
+    """정해진 값 중 하나만. 아니면 default (조심하는 쪽 값)."""
+    value = str(value or "").strip()
+    return value if value in allowed else default
+
+
+def apply_judgment(row: dict) -> dict:
+    """안전조치 상태·다치면으로 판정, 허용 여부, 개선 후 위험성을 다시 계산한다. (사람이 고쳤을 때도 이걸 쓴다)"""
+    level = J.judge(row["안전조치 상태"], row["다치면"])
+    row["판정"] = level
+    row["허용 여부"] = J.allowance_for(level)
+    row["개선 후 위험성"] = J.judge(row["개선 후 안전조치 상태"], row["다치면"])
+    return row
+
+
+def build_result(
+    ai_risks: list[dict], photo_name: str | None, allowed_types: list[str], candidates: list[dict]
+) -> dict:
     """AI 결과를 팀이 약속한 모양으로 정리한다."""
+    found_by = "사진" if photo_name else "순회점검"  # 청취 칸이 생기면 "청취·아차사고"도 쓴다 (#53)
     items = []
     for risk in ai_risks:
-        judgment = risk.get("judgment", "")
         accident_type = str(risk.get("accident_type", "")).strip()
-        items.append({
+        row = {
+            "작업": str(risk.get("task", "")).strip(),
+            "찾은 경로": found_by,
             # 목록에 없는 이름이 오면 '기타'로 바꾼다
             "재해유형": accident_type if accident_type in allowed_types else OTHER_TYPE,
             "내용": str(risk.get("content", "")).strip(),
-            "판정": judgment if judgment in JUDGMENTS else "주의",
+            "근거": pick_basis(candidates, risk.get("basis_no")),
+            "현재 안전조치": str(risk.get("current_measures", "")).strip(),
+            # 모르는 값은 조심하는 쪽으로: 안전조치 없음, 다치면 사망·장애
+            "안전조치 상태": _pick(risk.get("safety_state"), J.SAFETY_STATES, "없음"),
+            "다치면": _pick(risk.get("severity"), J.SEVERITIES, "사망·장애"),
+            "판단 이유": str(risk.get("reason", "")).strip(),
+            "관련체크리스트": [],  # 나중에 체크리스트 번호와 연결한다
             "개선가이드": str(risk.get("guide", "")).strip(),
-        })
-    # 위험한 것부터 정렬한다
-    items.sort(key=lambda r: JUDGMENTS.index(r["판정"]))
+            "대책 유형": _pick(risk.get("measure_type"), J.MEASURE_TYPES, J.MEASURE_TYPES[0]),
+            "잠정 조치": str(risk.get("interim", "")).strip(),
+            "개선 후 안전조치 상태": _pick(risk.get("after_state"), J.SAFETY_STATES, "잘 되어 있음"),
+        }
+        apply_judgment(row)
+        row["AI 원안 위험성"] = row["판정"]  # 사람이 고치기 전 값 (엑셀 "수정 여부"에 씀)
+        items.append(row)
+    # 위험한 것부터 정렬한다 (상 → 중 → 하)
+    items.sort(key=lambda r: J.LEVELS.index(r["판정"]))
 
     numbered = []
     for number, item in enumerate(items, start=1):
-        numbered.append({
-            "번호": number,
-            "재해유형": item["재해유형"],
-            "내용": item["내용"],
-            "판정": item["판정"],
-            "근거": "",  # 나중에 법령 자료 기능이 생기면 채운다
-            "관련체크리스트": [],  # 나중에 체크리스트 기능이 생기면 채운다
-            "개선가이드": item["개선가이드"],
-        })
+        item["번호"] = number
+        numbered.append({field: item[field] for field in RESULT_FIELDS})
     return {
         "사진파일": photo_name,  # 사진이 없으면 None (JSON으로는 null)
         "위험요인": numbered,
     }
 
 
+def apply_edits(original_rows: list[dict], edited: pd.DataFrame) -> list[dict]:
+    """화면에서 고친 안전조치 상태·다치면·개선 후 상태를 원본에 덮어쓰고 판정을 다시 계산한다.
+    AI 원안 위험성은 그대로 둔다."""
+    rows = copy.deepcopy(original_rows)
+    by_number = {int(r["번호"]): r for r in edited.to_dict("records")}
+    for row in rows:
+        change = by_number.get(row["번호"])
+        if change:
+            row["안전조치 상태"] = _pick(change.get("안전조치 상태"), J.SAFETY_STATES, row["안전조치 상태"])
+            row["다치면"] = _pick(change.get("다치면"), J.SEVERITIES, row["다치면"])
+            row["개선 후 안전조치 상태"] = _pick(
+                change.get("개선 후 안전조치 상태"), J.SAFETY_STATES, row["개선 후 안전조치 상태"]
+            )
+        apply_judgment(row)
+    return rows
+
+
 # ---------------- 화면 꾸미기 ----------------
 
-# 판정별 색 (글자는 그대로 두고 바탕색만 더한다. 흰 글자가 잘 읽히는 진한 색)
-JUDGMENT_COLORS = {"위험": "#c62828", "주의": "#b45309", "안전": "#2e7d32"}
 
 PAGE_STYLE = """
 <style>
@@ -211,6 +287,7 @@ h1, h2, h3, .risk-table { word-break: keep-all; overflow-wrap: anywhere; }
 .risk-table th { background: rgba(128, 128, 128, 0.12); font-weight: 600; }
 .risk-table .nowrap { white-space: nowrap; }
 .risk-table .center { text-align: center; }
+.risk-table .sub { font-size: 0.8rem; opacity: 0.7; margin-top: 0.2rem; white-space: normal; }
 .judgment-badge {
     display: inline-block;
     padding: 0.1rem 0.6rem;
@@ -246,21 +323,33 @@ h1, h2, h3, .risk-table { word-break: keep-all; overflow-wrap: anywhere; }
 
 def render_result_table(rows: list[dict]) -> str:
     """화면용 칸만 골라 표 HTML을 만든다. AI가 쓴 글은 안전하게 바꿔서 넣는다."""
-    header = "".join(f"<th class='nowrap'>{html.escape(field)}</th>" for field in DISPLAY_FIELDS)
+    header = "".join(f"<th class='nowrap'>{html.escape(label)}</th>" for _, label in DISPLAY_FIELDS)
     body = []
     for row in rows:
         cells = []
-        for field in DISPLAY_FIELDS:
-            value = html.escape(str(row[field]))
-            label = html.escape(field)
+        for field, label_text in DISPLAY_FIELDS:
+            label = html.escape(label_text)
             if field == "판정":
-                color = JUDGMENT_COLORS.get(row[field], "#555555")
-                value = f"<span class='judgment-badge' style='background:{color}'>{value}</span>"
+                level = row["판정"]
+                color = J.COLORS.get(level, "#555555")
+                value = f"<span class='judgment-badge' style='background:{color}'>{html.escape(J.display_name(level))}</span>"
+                value += f"<div class='sub'>{html.escape(row['허용 여부'])}</div>"
+                if level != row.get("AI 원안 위험성"):
+                    value += f"<div class='sub'>수정함 (AI: {html.escape(J.display_name(row['AI 원안 위험성']))})</div>"
                 cells.append(f"<td class='nowrap center compact' data-label='{label}'>{value}</td>")
             elif field == "번호":
-                cells.append(f"<td class='nowrap center compact' data-label='{label}'>{value}</td>")
-            else:
+                cells.append(f"<td class='nowrap center compact' data-label='{label}'>{html.escape(str(row[field]))}</td>")
+            elif field == "판단 이유":
+                value = html.escape(str(row[field]))
+                value += f"<div class='sub'>안전조치 {html.escape(row['안전조치 상태'])} · 다치면 {html.escape(row['다치면'])}</div>"
                 cells.append(f"<td data-label='{label}'>{value}</td>")
+            elif field == "개선가이드":
+                value = html.escape(str(row[field]))
+                if row["판정"] != "하" and row.get("잠정 조치"):
+                    value += f"<div class='sub'>개선 전까지: {html.escape(row['잠정 조치'])}</div>"
+                cells.append(f"<td data-label='{label}'>{value}</td>")
+            else:
+                cells.append(f"<td data-label='{label}'>{html.escape(str(row[field]))}</td>")
         body.append("<tr>" + "".join(cells) + "</tr>")
     return (
         "<table class='risk-table'><thead><tr>" + header + "</tr></thead><tbody>"
@@ -291,43 +380,102 @@ if ACCIDENT_CONFIG_ERROR is not None:
     st.info("재해유형 설정 파일을 읽지 못해서 지금은 분석할 수 없어요. 관리자에게 알려 주세요. (관리자: 설정/재해유형.json을 확인해 주세요)")
     st.stop()
 
+site = st.session_state.get("사업장")  # 1단계를 했으면 업종·주요 작업을 같이 보낸다
+
 if st.button("위험성평가 만들기", type="primary"):
     if not work_description.strip():
         st.warning("작업 상황을 먼저 적어주세요.")
     elif not has_api_key():
-        st.warning("AI 열쇠(API 키)가 설정되어 있지 않아요. .env 파일에 AI_API_KEY를 넣어 주세요.")
+        st.warning("AI 열쇠(API 키)가 설정되어 있지 않아요. 관리자에게 알려 주세요.")
     else:
         image_bytes = photo.getvalue() if photo else None
         image_mime = photo.type if photo else None
         try:
+            candidates = basis_candidates(site.get("업종") if site else None)
             with st.spinner("AI가 위험요인을 찾고 있어요..."):
                 ai_risks = analyze(
-                    work_description.strip(),
+                    build_request_text(work_description.strip(), site, candidates, photo is not None),
                     image_bytes,
                     image_mime,
                     MODEL_NAME,
                     build_system_instruction(ACCIDENT_CONFIG),
                     build_response_schema(ACCIDENT_CONFIG["names"]),
                 )
-            result = build_result(ai_risks, photo.name if photo else None, ACCIDENT_CONFIG["names"])
+            result = build_result(ai_risks, photo.name if photo else None, ACCIDENT_CONFIG["names"], candidates)
         except Exception as e:  # 어떤 오류든 원인을 기록하고, 화면에는 쉬운 안내를 보여준다
             st.info(handle_ai_error(e, task="위험평가", has_photo=photo is not None))
         else:
-            rows = result["위험요인"]
-            st.subheader("위험성평가 결과")
-            if photo:
-                st.caption("사진에 보이는 것을 우선 근거로, 적어주신 글을 보조 설명으로 분석했어요.")
-            else:
-                st.caption("적어주신 글을 근거로 분석했어요.")
-            if photo:
-                # 올린 사진을 결과 표 위에 작게 보여준다
-                st.image(image_bytes, caption="올린 사진", width=240)
-            if rows:
-                # 약속한 칸 중 화면용 칸만 골라서, 판정에 색을 넣은 표로 보여준다
-                st.html(render_result_table(rows))
-                st.caption("허용 여부: 위험·주의는 허용 불가(위험은 바로, 주의는 정해진 기한 안에 개선), 안전은 허용 가능이에요.")
-            else:
-                st.info("AI가 뚜렷한 위험요인을 찾지 못했어요. 작업 내용을 조금 더 자세히 적어 주세요.")
+            # 원본(AI 결과)과 고친 결과를 따로 둔다. 6단계 보고서는 "위험평가"를 쓴다.
+            st.session_state["위험평가_원본"] = result
+            st.session_state["위험평가"] = copy.deepcopy(result)
+            st.session_state["위험평가_사진"] = image_bytes
+            st.session_state["위험평가_고치기_번호"] = st.session_state.get("위험평가_고치기_번호", 0) + 1
+
+original = st.session_state.get("위험평가_원본")
+if original:
+    st.subheader("위험성평가 결과")
+    if original["사진파일"]:
+        st.caption("사진에 보이는 것을 우선 근거로, 적어주신 글을 보조 설명으로 분석했어요.")
+        st.image(st.session_state.get("위험평가_사진"), caption="올린 사진", width=240)
+    else:
+        st.caption("적어주신 글을 근거로 분석했어요.")
+
+    rows = original["위험요인"]
+    if not rows:
+        st.info("AI가 뚜렷한 위험요인을 찾지 못했어요. 작업 내용을 조금 더 자세히 적어 주세요.")
+    else:
+        table_area = st.container()  # 고친 내용이 위 표에 바로 보이게, 표 자리를 먼저 잡아 둔다
+
+        st.markdown("**판정 고치기**")
+        st.caption("AI가 고른 안전조치 상태나 다치면이 현장과 다르면 여기서 고르세요. 위험성이 표에 따라 바로 바뀌어요.")
+        edited = st.data_editor(
+            pd.DataFrame(
+                [
+                    {
+                        "번호": r["번호"],
+                        "유해·위험요인": r["내용"],
+                        "안전조치 상태": r["안전조치 상태"],
+                        "다치면": r["다치면"],
+                        "개선 후 안전조치 상태": r["개선 후 안전조치 상태"],
+                    }
+                    for r in rows
+                ]
+            ),
+            column_config={
+                "번호": st.column_config.NumberColumn(disabled=True, width="small"),
+                "유해·위험요인": st.column_config.TextColumn(disabled=True),
+                "안전조치 상태": st.column_config.SelectboxColumn(options=J.SAFETY_STATES, required=True),
+                "다치면": st.column_config.SelectboxColumn(options=J.SEVERITIES, required=True),
+                "개선 후 안전조치 상태": st.column_config.SelectboxColumn(options=J.SAFETY_STATES, required=True),
+            },
+            hide_index=True,
+            width="stretch",
+            num_rows="fixed",
+            key=f"위험평가_고치기_{st.session_state.get('위험평가_고치기_번호', 0)}",
+        )
+        final_rows = apply_edits(rows, edited)
+        st.session_state["위험평가"] = {**original, "위험요인": final_rows}
+
+        with table_area:
+            # 약속한 칸 중 화면용 칸만 골라서, 판정에 색을 넣은 표로 보여준다
+            st.html(render_result_table(final_rows))
+            st.caption(
+                "위험(상)은 허용 불가로 바로 개선, 주의(중)는 허용 불가로 7일 이내 개선, "
+                "낮음(하)은 허용 가능이에요. 위험성은 안전조치 상태와 다치면으로 정해요 (3단계 판단법)."
+            )
+            with st.expander("판정 기준 표 보기"):
+                st.table(
+                    pd.DataFrame(
+                        {sev: [J.display_name(J.MATRIX[state][sev]) for state in J.SAFETY_STATES] for sev in J.SEVERITIES},
+                        index=pd.Index(J.SAFETY_STATES, name="안전조치 \\ 다치면"),
+                    )
+                )
+                st.caption("출처: 고용노동부 「새로운 위험성평가 안내서」(2023) 3단계 판단법, 우리 팀 판정 기준")
+            with st.expander("자세히 보기 (보고서에 들어갈 칸)"):
+                detail = pd.DataFrame(final_rows).drop(columns=["관련체크리스트"])
+                for col in ["판정", "AI 원안 위험성", "개선 후 위험성"]:
+                    detail[col] = detail[col].map(J.display_name)
+                st.dataframe(detail, hide_index=True, width="stretch")
 
 # 맨 아래 안내 문구
 st.divider()
