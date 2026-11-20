@@ -74,7 +74,7 @@ def build_system_instruction(config: dict) -> str:
 규칙:
 - 사진이 있으면 사진에 실제로 보이는 것을 가장 중요한 근거로 삼으세요. 글은 사진을 이해하기 위한 보조 설명으로만 쓰세요.
 - 사진과 글의 내용이 다르면 사진을 우선하세요. 사진이 없으면 글을 근거로 판단하세요.
-- 작업: 위험요인이 나오는 작업 이름을 짧게 쓰세요. [주요 작업]이 있으면 그 이름 중에서 고르세요.
+- 작업: 위험요인이 나오는 작업 이름을 짧게 쓰세요. [주요 작업]에 딱 맞는 이름이 있으면 그 이름을 쓰고, 없으면 작업 상황 글에 나온 작업 이름을 쓰세요. 서로 다른 작업을 한 이름으로 묶지 마세요.
 - 재해유형: 아래 [재해유형 목록]에 있는 이름 하나를 글자 그대로 쓰세요. 맞는 것이 없으면 "{OTHER_TYPE}". 고를 때는 [구분원칙]을 따르세요.
 - 내용(유해·위험요인): 어떤 상황에서 어떻게 다칠 수 있는지 한 문장.
 - 현재 안전조치: 사진이나 글에서 확인되는 안전조치를 짧게. 확인되는 것이 없으면 "확인되지 않음".
@@ -266,6 +266,12 @@ def apply_edits(original_rows: list[dict], edited: pd.DataFrame) -> list[dict]:
             row["개선 후 안전조치 상태"] = _pick(
                 change.get("개선 후 안전조치 상태"), J.SAFETY_STATES, row["개선 후 안전조치 상태"]
             )
+            # 사람이 고친 이유를 적으면 그게 판단 이유가 된다 (AI가 쓴 이유는 원본에 남아 있다)
+            reason = change.get("고친 이유")
+            reason = "" if reason is None or (isinstance(reason, float) and pd.isna(reason)) else str(reason).strip()
+            if reason:
+                row["판단 이유"] = reason
+            row["판단 이유 고침"] = bool(reason)
         apply_judgment(row)
     return rows
 
@@ -288,6 +294,7 @@ h1, h2, h3, .risk-table { word-break: keep-all; overflow-wrap: anywhere; }
 .risk-table .nowrap { white-space: nowrap; }
 .risk-table .center { text-align: center; }
 .risk-table .sub { font-size: 0.8rem; opacity: 0.7; margin-top: 0.2rem; white-space: normal; }
+.risk-table .sub.warn { color: #f59e0b; opacity: 1; }
 .judgment-badge {
     display: inline-block;
     padding: 0.1rem 0.6rem;
@@ -341,6 +348,8 @@ def render_result_table(rows: list[dict]) -> str:
                 cells.append(f"<td class='nowrap center compact' data-label='{label}'>{html.escape(str(row[field]))}</td>")
             elif field == "판단 이유":
                 value = html.escape(str(row[field]))
+                if row["판정"] != row.get("AI 원안 위험성") and not row.get("판단 이유 고침"):
+                    value += "<div class='sub warn'>※ AI가 쓴 이유예요. 아래 '고친 이유'에 적어 주세요.</div>"
                 value += f"<div class='sub'>안전조치 {html.escape(row['안전조치 상태'])} · 다치면 {html.escape(row['다치면'])}</div>"
                 cells.append(f"<td data-label='{label}'>{value}</td>")
             elif field == "개선가이드":
@@ -367,8 +376,15 @@ st.progress(5 / 6)
 # (필수) 작업 상황 입력칸
 work_description = st.text_area(
     "작업 상황 (필수)",
-    placeholder="예: 지게차로 원료 포대를 하역하고, 컨베이어에서 포장 작업을 합니다.",
+    placeholder=(
+        "예: 지게차로 원료 포대를 하역하고, 컨베이어에서 포장 작업을 합니다. "
+        "후방 경보음은 있지만 보행 통로 표시는 없고, 컨베이어 덮개는 설치되어 있습니다."
+    ),
+    help="지금 하고 있는 안전조치(덮개, 난간, 유도자, 보호구 등)도 같이 적어 주세요. "
+    "확인할 수 없는 안전조치는 '없음'으로 보고 판정해서, 적지 않으면 위험성이 높게 나와요.",
 )
+
+st.caption("💡 지금 하고 있는 안전조치도 같이 적어 주세요. 확인되지 않는 안전조치는 '없음'으로 보고 판정해요.")
 
 # (선택) 사진 올리기 + 안내 문구
 st.warning("얼굴이 나오거나 회사 내부 정보가 담긴 사진은 올리지 마세요.")
@@ -427,26 +443,34 @@ if original:
         table_area = st.container()  # 고친 내용이 위 표에 바로 보이게, 표 자리를 먼저 잡아 둔다
 
         st.markdown("**판정 고치기**")
-        st.caption("AI가 고른 안전조치 상태나 다치면이 현장과 다르면 여기서 고르세요. 위험성이 표에 따라 바로 바뀌어요.")
+        st.caption(
+            "AI가 고른 안전조치 상태나 다치면이 현장과 다르면 칸을 눌러 고르세요. 위험성이 표에 따라 바로 바뀌어요. "
+            "고쳤다면 '고친 이유'도 한 줄 적어 주세요 (보고서의 판단 이유에 들어가요)."
+        )
         edited = st.data_editor(
             pd.DataFrame(
                 [
                     {
                         "번호": r["번호"],
-                        "유해·위험요인": r["내용"],
                         "안전조치 상태": r["안전조치 상태"],
                         "다치면": r["다치면"],
                         "개선 후 안전조치 상태": r["개선 후 안전조치 상태"],
+                        "고친 이유": "",
+                        "유해·위험요인": r["내용"],
                     }
                     for r in rows
                 ]
             ),
             column_config={
-                "번호": st.column_config.NumberColumn(disabled=True, width="small"),
-                "유해·위험요인": st.column_config.TextColumn(disabled=True),
-                "안전조치 상태": st.column_config.SelectboxColumn(options=J.SAFETY_STATES, required=True),
-                "다치면": st.column_config.SelectboxColumn(options=J.SEVERITIES, required=True),
-                "개선 후 안전조치 상태": st.column_config.SelectboxColumn(options=J.SAFETY_STATES, required=True),
+                "번호": st.column_config.NumberColumn(disabled=True, width=40),
+                "안전조치 상태": st.column_config.SelectboxColumn(options=J.SAFETY_STATES, required=True, width=110),
+                "다치면": st.column_config.SelectboxColumn(options=J.SEVERITIES, required=True, width=100),
+                "개선 후 안전조치 상태": st.column_config.SelectboxColumn(
+                    "개선 후 상태", options=J.SAFETY_STATES, required=True, width=110,
+                    help="감소대책을 하면 안전조치 상태가 어떻게 되는지",
+                ),
+                "고친 이유": st.column_config.TextColumn(width=160, help="판정을 고쳤다면 이유를 한 줄로"),
+                "유해·위험요인": st.column_config.TextColumn(disabled=True, width=260),
             },
             hide_index=True,
             width="stretch",
@@ -454,7 +478,11 @@ if original:
             key=f"위험평가_고치기_{st.session_state.get('위험평가_고치기_번호', 0)}",
         )
         final_rows = apply_edits(rows, edited)
-        st.session_state["위험평가"] = {**original, "위험요인": final_rows}
+        # 6단계 보고서로 넘길 때는 약속한 칸만 (화면용 표시 칸 '판단 이유 고침'은 뺀다)
+        st.session_state["위험평가"] = {
+            **original,
+            "위험요인": [{field: row[field] for field in RESULT_FIELDS} for row in final_rows],
+        }
 
         with table_area:
             # 약속한 칸 중 화면용 칸만 골라서, 판정에 색을 넣은 표로 보여준다
@@ -472,7 +500,7 @@ if original:
                 )
                 st.caption("출처: 고용노동부 「새로운 위험성평가 안내서」(2023) 3단계 판단법, 우리 팀 판정 기준")
             with st.expander("자세히 보기 (보고서에 들어갈 칸)"):
-                detail = pd.DataFrame(final_rows).drop(columns=["관련체크리스트"])
+                detail = pd.DataFrame(final_rows).drop(columns=["관련체크리스트", "판단 이유 고침"], errors="ignore")
                 for col in ["판정", "AI 원안 위험성", "개선 후 위험성"]:
                     detail[col] = detail[col].map(J.display_name)
                 st.dataframe(detail, hide_index=True, width="stretch")
