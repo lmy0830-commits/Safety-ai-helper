@@ -26,7 +26,7 @@ PAGES = [
     st.Page("pages/1_사업장정보.py", title="1 사업장 정보", url_path="info"),
     st.Page("pages/2_관련법령.py", title="2 관련 법령", url_path="law"),
     st.Page("pages/3_체크리스트만들기.py", title="3 체크리스트 만들기", url_path="checklist"),
-    st.Page(coming_soon("4 / 6 · 체크리스트 점검", "③ 화면"), title="4 체크리스트 점검", url_path="check"),
+    st.Page("pages/4_체크리스트점검.py", title="4 체크리스트 점검", url_path="check"),
     st.Page("pages/5_현장위험평가.py", title="5 현장 위험 평가", url_path="risk"),
     st.Page("pages/6_보고서다운로드.py", title="6 보고서 다운로드", url_path="report"),
 ]
