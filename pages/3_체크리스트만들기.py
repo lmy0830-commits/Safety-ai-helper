@@ -11,6 +11,18 @@ import streamlit as st
 
 from ai.checklist import generate_checklist
 from ai.common import handle_ai_error, has_api_key
+from ai.examples import load_example
+from ai.limits import remaining_for_me
+
+
+def use_example() -> None:
+    """AI 없이 예시 사업장과 예시 체크리스트를 넣는다 (예시로 체험하기).
+    체크리스트와 사업장이 서로 맞아야 해서 1단계 입력도 예시 사업장으로 바꾼다."""
+    example = load_example()
+    st.session_state["사업장"] = example["사업장"]
+    st.session_state["체크리스트"] = example["체크리스트"]
+    st.session_state["체크리스트_사업장"] = dict(st.session_state["사업장"])
+    st.session_state["체크리스트_예시"] = True
 
 st.set_page_config(page_title="3단계 체크리스트 만들기", layout="centered")
 st.title("3 / 6 · 체크리스트 만들기")
@@ -22,6 +34,9 @@ site = st.session_state.get("사업장")
 if not site:
     st.info("먼저 1단계에서 사업장 정보를 입력해 주세요.")
     st.page_link("pages/1_사업장정보.py", label="1단계 사업장 정보로 가기", icon="➡️")
+    if st.button("예시로 체험하기 (AI 안 씀)", help="가상의 제조업 사업장으로 미리 만든 체크리스트를 보여줘요."):
+        use_example()
+        st.rerun()
     st.stop()
 
 # 입력한 사업장 정보를 한눈에 보여준다
@@ -38,7 +53,19 @@ if st.session_state.get("체크리스트_사업장") != site:
     st.session_state.pop("체크리스트", None)
 
 st.divider()
-if st.button("체크리스트 만들기", type="primary", width="stretch"):
+left_col, right_col = st.columns([3, 2])
+run_ai = left_col.button("체크리스트 만들기", type="primary", width="stretch")
+run_example = right_col.button(
+    "예시로 체험하기",
+    width="stretch",
+    help="AI를 쓰지 않고, 미리 만든 제조업 예시 체크리스트를 보여줘요. 1단계 입력이 예시 사업장으로 바뀌어요.",
+)
+st.caption(f"AI를 {remaining_for_me()}번 더 쓸 수 있어요 (무료 AI를 모두가 나눠 써서 한 사람당 하루 10번). AI 없이 보려면 \"예시로 체험하기\"를 눌러 주세요.")
+
+if run_example:
+    use_example()
+    st.rerun()
+elif run_ai:
     if not has_api_key():
         st.warning("AI 열쇠(API 키)가 설정되어 있지 않아요. 관리자에게 알려 주세요.")
     else:
@@ -50,10 +77,13 @@ if st.button("체크리스트 만들기", type="primary", width="stretch"):
         else:
             st.session_state["체크리스트"] = checklist
             st.session_state["체크리스트_사업장"] = dict(site)
+            st.session_state.pop("체크리스트_예시", None)
 
 checklist = st.session_state.get("체크리스트")
 if checklist:
     st.subheader("점검 체크리스트")
+    if st.session_state.get("체크리스트_예시"):
+        st.info("예시 체크리스트예요. AI를 쓰지 않고 미리 만든 가상의 제조업 사업장 결과를 보여줘요. 내 사업장으로 하려면 1단계에서 다시 입력해 주세요.")
     filled = sum(1 for row in checklist if row.get("근거"))
     st.caption(
         f"항목 {len(checklist)}개 · 근거가 붙은 항목 {filled}개. "

@@ -20,6 +20,8 @@ from ai.common import (
 # 판정 기준(3단계 판단법)과 근거 후보(설정/법령.json)
 from ai import judgment as J
 from ai.laws import basis_candidates, candidates_text, pick_basis
+from ai.examples import load_example
+from ai.limits import remaining_for_me
 
 # 결과 약속: 위험요인 하나마다 이 순서로 칸을 둔다 (11/18 결정 메모 4절, 11/20 보고서 양식 v3)
 # 판정·AI 원안 위험성·개선 후 위험성은 상/중/하 중 하나
@@ -188,7 +190,7 @@ def analyze(
         contents.append(types.Part.from_bytes(data=image_bytes, mime_type=image_mime))
     contents.append(request_text)
 
-    data = call_ai_json(contents, system_instruction, response_schema, model_name)
+    data = call_ai_json(contents, system_instruction, response_schema, model_name, task="위험평가")
     try:
         risks = data["risks"]
     except (KeyError, TypeError):
@@ -398,7 +400,25 @@ if ACCIDENT_CONFIG_ERROR is not None:
 
 site = st.session_state.get("사업장")  # 1단계를 했으면 업종·주요 작업을 같이 보낸다
 
-if st.button("위험성평가 만들기", type="primary"):
+left_col, right_col = st.columns([3, 2])
+run_ai = left_col.button("위험성평가 만들기", type="primary", width="stretch")
+run_example = right_col.button(
+    "예시로 체험하기",
+    width="stretch",
+    help="AI를 쓰지 않고, 미리 만든 제조업 예시 결과를 보여줘요. 보고서가 맞게 나오도록 1단계 입력도 예시 사업장으로 바뀌어요.",
+)
+st.caption(f"AI를 {remaining_for_me()}번 더 쓸 수 있어요 (무료 AI를 모두가 나눠 써서 한 사람당 하루 10번). AI 없이 보려면 \"예시로 체험하기\"를 눌러 주세요.")
+
+if run_example:
+    example = load_example()
+    st.session_state["사업장"] = example["사업장"]  # 보고서의 업종·작업이 예시 결과와 맞게
+    st.session_state["위험평가_원본"] = example["위험평가"]
+    st.session_state["위험평가"] = copy.deepcopy(example["위험평가"])
+    st.session_state["위험평가_사진"] = None
+    st.session_state["위험평가_예시"] = example["작업상황"]
+    st.session_state["위험평가_고치기_번호"] = st.session_state.get("위험평가_고치기_번호", 0) + 1
+
+if run_ai:
     if not work_description.strip():
         st.warning("작업 상황을 먼저 적어주세요.")
     elif not has_api_key():
@@ -424,13 +444,20 @@ if st.button("위험성평가 만들기", type="primary"):
             # 원본(AI 결과)과 고친 결과를 따로 둔다. 6단계 보고서는 "위험평가"를 쓴다.
             st.session_state["위험평가_원본"] = result
             st.session_state["위험평가"] = copy.deepcopy(result)
+            st.session_state.pop("위험평가_예시", None)
             st.session_state["위험평가_사진"] = image_bytes
             st.session_state["위험평가_고치기_번호"] = st.session_state.get("위험평가_고치기_번호", 0) + 1
 
 original = st.session_state.get("위험평가_원본")
 if original:
     st.subheader("위험성평가 결과")
-    if original["사진파일"]:
+    if st.session_state.get("위험평가_예시"):
+        st.info(
+            "예시 결과예요. AI를 쓰지 않고 미리 만든 가상의 제조업 사업장 결과를 보여줘요. "
+            "판정 고치기와 보고서 다운로드도 똑같이 해 볼 수 있어요."
+        )
+        st.caption(f"예시 작업 상황: {st.session_state['위험평가_예시']}")
+    elif original["사진파일"]:
         st.caption("사진에 보이는 것을 우선 근거로, 적어주신 글을 보조 설명으로 분석했어요.")
         st.image(st.session_state.get("위험평가_사진"), caption="올린 사진", width=240)
     else:

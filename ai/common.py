@@ -144,9 +144,21 @@ def get_client(api_key: str) -> genai.Client:
     return genai.Client(api_key=api_key)
 
 
-def call_ai_json(contents: list, system_instruction: str, response_schema: dict, model_name: str) -> dict:
+def call_ai_json(
+    contents: list, system_instruction: str, response_schema: dict, model_name: str, task: str = "AI"
+) -> dict:
     """AI를 한 번 부르고, 정해 둔 모양(JSON)으로 받은 결과를 돌려준다.
+    부르기 전에 사용 횟수 제한(ai/limits.py)을 확인하고, 걸리면 쉬운 안내가 담긴 FriendlyError를 낸다.
     결과를 읽지 못하면 쉬운 안내가 담긴 FriendlyError를 낸다."""
+    from ai.limits import LimitReached, check_and_count  # 서로 부르는 것을 피하려고 여기서 불러온다
+
+    try:
+        used = check_and_count()
+    except LimitReached as e:
+        logger.warning(f"AI 사용 제한 | 기능={task} | {e}")
+        raise FriendlyError(str(e))
+    # 실제 호출 횟수 기록 (1인당 몇 번 쓰는지 세기 위함, 사람 정보·입력 글은 남기지 않음)
+    logger.info(f"AI 호출 | 기능={task} | 이 사람 오늘 {used['me']}번 | 앱 전체 오늘 {used['total']}번 | 최근 1분 {used['minute']}번")
     client = get_client(os.getenv("AI_API_KEY"))
     response = client.models.generate_content(
         model=model_name,
