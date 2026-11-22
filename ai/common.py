@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import re
+import time
 from pathlib import Path
 
 import streamlit as st
@@ -67,6 +68,7 @@ ERROR_KEY = "키 문제"
 ERROR_MODEL = "모델 이름 문제"
 ERROR_QUOTA = "한도 초과"
 ERROR_PHOTO = "사진 문제"
+ERROR_BUSY = "AI 서버 바쁨"
 ERROR_OTHER = "그 밖의 오류"
 
 
@@ -80,6 +82,8 @@ def classify_error(error: Exception, has_photo: bool = False) -> str:
 
     if code == 429 or status == "RESOURCE_EXHAUSTED":
         return ERROR_QUOTA
+    if code in RETRY_CODES or status in ("UNAVAILABLE", "INTERNAL", "DEADLINE_EXCEEDED"):
+        return ERROR_BUSY
     # 잘못된 키는 400으로 오는 경우가 많아서, 메시지 내용으로도 확인한다
     if (
         code in (401, 403)
@@ -125,6 +129,8 @@ def friendly_message(error: Exception, category: str) -> str:
         )
     if category == ERROR_QUOTA:
         return "오늘 쓸 수 있는 AI 사용량을 다 썼어요. 오후 5시 이후에 다시 시도해 주세요."
+    if category == ERROR_BUSY:
+        return "AI 서버(Google)에 지금 사용자가 많아서 잠깐 응답하지 못했어요. 1~2분 뒤에 다시 눌러 주세요."
     if category == ERROR_PHOTO:
         return "올린 사진을 AI가 읽지 못했어요. 다른 사진(JPG, PNG)으로 바꾸거나, 사진 없이 다시 해 보세요."
     return "AI 분석 중에 문제가 생겼어요. 잠시 뒤에 다시 눌러 주세요. 계속 안 되면 관리자에게 알려 주세요."
@@ -138,6 +144,11 @@ def handle_ai_error(error: Exception, task: str, has_photo: bool = False) -> str
 
 
 # ---------------- AI 호출 ----------------
+
+# Google AI 서버가 잠깐 바쁠 때(503 등) 자동으로 다시 시도한다. 우리 앱 문제가 아니라 잠깐 생기는 오류다.
+RETRY_CODES = (500, 503, 504)
+RETRY_WAITS = (3, 8)  # 첫 실패 뒤 3초, 두 번째 실패 뒤 8초 기다렸다가 다시 (최대 3번 시도)
+
 
 @st.cache_resource
 def get_client(api_key: str) -> genai.Client:
@@ -160,16 +171,22 @@ def call_ai_json(
     # 실제 호출 횟수 기록 (1인당 몇 번 쓰는지 세기 위함, 사람 정보·입력 글은 남기지 않음)
     logger.info(f"AI 호출 | 기능={task} | 이 사람 오늘 {used['me']}번 | 앱 전체 오늘 {used['total']}번 | 최근 1분 {used['minute']}번")
     client = get_client(os.getenv("AI_API_KEY"))
-    response = client.models.generate_content(
-        model=model_name,
-        contents=contents,
-        config=types.GenerateContentConfig(
-            system_instruction=system_instruction,
-            response_mime_type="application/json",
-            response_json_schema=response_schema,
-            temperature=0.2,
-        ),
+    config = types.GenerateContentConfig(
+        system_instruction=system_instruction,
+        response_mime_type="application/json",
+        response_json_schema=response_schema,
+        temperature=0.2,
     )
+    for attempt in range(len(RETRY_WAITS) + 1):
+        try:
+            response = client.models.generate_content(model=model_name, contents=contents, config=config)
+            break
+        except errors.ServerError as e:
+            if e.code not in RETRY_CODES or attempt == len(RETRY_WAITS):
+                raise  # 다시 해도 안 되면 원래 오류로 (화면에는 쉬운 안내)
+            wait = RETRY_WAITS[attempt]
+            logger.warning(f"AI 서버 바쁨, {wait}초 뒤 다시 시도 | 기능={task} | code={e.code} | {attempt + 1}번째 실패")
+            time.sleep(wait)
     try:
         data = json.loads(response.text or "")
     except (ValueError, TypeError):
