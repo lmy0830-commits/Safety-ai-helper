@@ -57,7 +57,7 @@ if st.session_state.get("체크리스트_사업장") != site:
 
 st.divider()
 left_col, right_col = st.columns([3, 2])
-run_ai = left_col.button("체크리스트 만들기", type="primary", width="stretch")
+run_ai = left_col.button("AI로 체크리스트 만들기", type="primary", width="stretch")
 run_example = right_col.button(
     "예시로 체험하기",
     width="stretch",
