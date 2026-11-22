@@ -101,7 +101,7 @@ if checklist is not None:  # 빈 목록([])은 편집에서 항목을 다 지운
     )
     # 항목 편집 (③ 화면): 스위치를 켜면 표 대신 고치기·지우기·추가 화면이 나온다
     if st.toggle("항목 편집하기", help="켜면 항목을 고치거나 지우고, 회사에서 쓰는 항목을 더 넣을 수 있어요."):
-        show_checklist_editor(checklist)
+        show_checklist_editor(checklist, site["업종"])
     else:
         st.session_state.pop("편집_수정중", None)  # 스위치를 끄면 고치던 것과 되돌리기 안내는 정리
         st.session_state.pop("편집_지운항목", None)

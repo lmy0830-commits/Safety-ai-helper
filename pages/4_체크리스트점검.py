@@ -9,7 +9,6 @@
 만든 것 (이슈 #16, #58):
     - 항목마다 적합·부적합·해당없음 선택과 메모 → 각 항목의 "결과", "메모" 칸에 저장
       (아직 고르지 않은 항목은 "결과"가 빈칸 "")
-    - "번호"는 바뀌지 않는 이름표라서 중간이 비어 있을 수 있다 (3단계에서 항목을 지운 경우)
 이 결과는 ② AI가 5단계 판정에 연결한다 (#58).
 """
 
@@ -74,14 +73,14 @@ for row in checklist:
         source = "직접 추가" if row.get("출처") == SOURCE_OWN else "AI"
         st.caption(f"근거: {basis} · 만든 곳: {source}")
 
-        # 점검 결과와 메모. 번호는 바뀌지 않는 이름표라 칸 이름(key)으로 쓴다
+        # 점검 결과와 메모. 칸 이름(key)에 번호와 항목 글을 함께 넣어 다른 항목과 섞이지 않게 한다
         saved_result = row.get("결과", "")
         result = st.radio(
             f"{number}번 점검 결과",
             RESULTS,
             index=RESULTS.index(saved_result) if saved_result in RESULTS else None,
             horizontal=True,
-            key=f"점검_결과_{number}",
+            key=f"점검_결과_{number}_{row['항목']}",
             label_visibility="collapsed",
         )
         row["결과"] = result or ""
@@ -90,7 +89,7 @@ for row in checklist:
             value=row.get("메모", ""),
             max_chars=MAX_MEMO_LENGTH,
             placeholder="메모 (부적합이면 무엇이 문제인지 적어 주세요)",
-            key=f"점검_메모_{number}",
+            key=f"점검_메모_{number}_{row['항목']}",
             label_visibility="collapsed",
         )
         row["메모"] = memo.strip()
