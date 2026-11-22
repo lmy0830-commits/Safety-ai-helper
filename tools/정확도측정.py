@@ -13,12 +13,14 @@
   python tools/정확도측정.py            # 정확도 시험용 15장 (AI 15번 사용)
   python tools/정확도측정.py --all      # 시연용 국가유산 6장까지 21장 (AI 21번)
   python tools/정확도측정.py --fake     # AI 없이 채점 프로그램만 시험 (정답을 그대로 돌려주는 가짜 AI)
+  python tools/정확도측정.py --only 건설_05,제조_02   # 고른 사진만 (실패한 사진 다시 할 때)
 결과: docs/03_테스트/기록/<오늘>_테스트_정확도측정_v1.md (이미 있으면 _v2, _v3 …)
 AI 한도: 1분에 12번을 넘지 않게 사진 사이에 6초씩 쉰다.
 """
 
 import argparse
 import json
+import logging
 import os
 import sys
 import time
@@ -65,8 +67,24 @@ def fake_ai(answer: dict):
     return call
 
 
+class _ErrorLog(logging.Handler):
+    """앱이 서버 기록에 남기는 오류 원인(키는 이미 가려져 있음)을 모아 결과 문서에 적는다."""
+
+    def __init__(self):
+        super().__init__(level=logging.WARNING)
+        self.lines = []
+
+    def emit(self, record):
+        msg = record.getMessage()
+        for part in msg.split(" | "):
+            if part.startswith(("원인=", "code=")) or "다시 시도" in part:
+                self.lines.append(part.strip())
+
+
 def run_app(answer: dict, use_fake: bool) -> tuple[list[dict], str]:
-    """5단계 화면을 실행해 AI 결과(위험요인 목록)를 받는다. 실패하면 ([], 안내 문구)."""
+    """5단계 화면을 실행해 AI 결과(위험요인 목록)를 받는다. 실패하면 ([], 실패 이유)."""
+    errlog = _ErrorLog()
+    logging.getLogger("safety_ai").addHandler(errlog)
     photo = Upload(PHOTO_DIR / answer["사진"])
     patches = [mock.patch("streamlit.file_uploader", return_value=[photo])]
     if use_fake:
@@ -84,9 +102,18 @@ def run_app(answer: dict, use_fake: bool) -> tuple[list[dict], str]:
             return [], f"앱 오류: {at.exception[0].message}"
         result = at.session_state["위험평가_원본"] if "위험평가_원본" in at.session_state else None
         if not result:
-            return [], " / ".join(i.value for i in at.info) or "결과 없음"
+            causes = [l for l in errlog.lines if l.startswith("원인=")]
+            codes = [l for l in errlog.lines if l.startswith("code=")]
+            retries = sum("다시 시도" in l for l in errlog.lines)
+            reason = (causes[-1] if causes else " / ".join(i.value for i in at.info) or "결과 없음")
+            if codes:
+                reason += f" ({codes[-1].split(' message=')[0]})"
+            if retries:
+                reason += f", 자동 재시도 {retries}번"
+            return [], reason
         return result["위험요인"], ""
     finally:
+        logging.getLogger("safety_ai").removeHandler(errlog)
         for p in patches:
             p.stop()
 
@@ -166,7 +193,7 @@ def write_report(results: list[dict], use_fake: bool, seconds: float) -> Path:
                "- ① PM: 더 찾은 것 중 맞는 것이 있으면 정답표 v2에 추가\n")
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    base = f"{date.today().isoformat()}_테스트_정확도측정{'_가짜AI' if use_fake else ''}"
+    base = f"{date.today().isoformat()}_테스트_정확도측정{'_가짜AI' if use_fake else ''}{'_일부' if len(results) < 15 else ''}"
     v = 1
     while (OUT_DIR / f"{base}_v{v}.md").exists():
         v += 1
@@ -179,6 +206,7 @@ def main():
     parser = argparse.ArgumentParser(description="정답표로 5단계 AI 정확도 측정 (#20)")
     parser.add_argument("--all", action="store_true", help="시연용 국가유산 사진까지")
     parser.add_argument("--fake", action="store_true", help="AI 없이 채점 프로그램만 시험")
+    parser.add_argument("--only", default="", help="이 사진만 (예: 건설_05,제조_02)")
     args = parser.parse_args()
 
     if not args.fake and not os.getenv("AI_API_KEY"):
@@ -190,7 +218,10 @@ def main():
         os.environ.setdefault("AI_API_KEY", "fake")
 
     answers = json.loads(ANSWER_PATH.read_text(encoding="utf-8"))
-    if not args.all:
+    if args.only:
+        picks = [p.strip() for p in args.only.split(",") if p.strip()]
+        answers = [a for a in answers if any(p in a["사진"] for p in picks)]
+    elif not args.all:
         answers = [a for a in answers if a["업종"] != "국가유산 보수·관리"]
     print(f"사진 {len(answers)}장 측정 시작 ({'가짜 AI' if args.fake else '진짜 AI, ' + str(len(answers)) + '번 사용'})")
 
