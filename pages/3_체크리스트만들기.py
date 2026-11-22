@@ -99,8 +99,7 @@ if checklist:
         [{"번호": row["번호"], "항목": row["항목"], "근거": row.get("근거") or "-"} for row in checklist],
         hide_index=True,
     )
-    st.success("체크리스트를 저장했어요. 다음 단계(체크리스트 점검)는 만드는 중이에요.")
-    # 4단계 점검 화면(③ 화면)이 생기면 아래 줄로 넘어가게 한다
-    # st.page_link("pages/4_체크리스트점검.py", label="다음: 체크리스트 점검", icon="➡️")
+    st.success("체크리스트를 저장했어요. 다음 단계에서 현장을 돌며 하나씩 확인해요.")
+    st.page_link("pages/4_체크리스트점검.py", label="다음: 체크리스트 점검", icon="➡️")
 
 st.caption("AI 결과는 참고용 초안입니다. 최종 판단은 사업주와 안전 전문가가 확인해 주세요.")
