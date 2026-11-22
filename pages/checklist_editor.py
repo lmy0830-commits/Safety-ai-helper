@@ -3,12 +3,12 @@
 3단계에서 "항목 편집하기" 스위치를 켜면 이 화면이 나온다.
 항목을 고치고, 지우고(바로 되돌리기 가능), 회사에서 쓰는 항목을 더 넣을 수 있다.
 
-번호 약속:
-    - "번호"는 이름표처럼 한 번 붙으면 바뀌지 않는다. 항목을 지워도 다른 항목 번호를 다시 매기지 않는다.
-      (5단계 위험요인의 "관련체크리스트"가 이 번호로 체크리스트를 가리키기 때문, 이슈 #58)
-    - 새로 넣는 항목은 지금 있는 가장 큰 번호 다음 번호를 받는다.
-그 밖의 약속:
-    - 직접 넣은 항목은 출처를 "자체"로 적고 근거는 비워 둔다 (기능설계메모 v2).
+약속:
+    - 번호는 항상 1부터 차례대로다. 항목을 지우면 뒤 항목 번호가 하나씩 앞당겨진다.
+      (5단계가 체크리스트 번호로 연결한 뒤에 3단계에서 항목을 지우면 번호가 바뀐다는 점을 ② AI에 알림, #58)
+    - 근거는 아무 글이나 적지 않고, 2단계 법령 표(설정/법령.json)에 있는 그 업종 조항 중에서 고른다.
+      3단계 AI 체크리스트와 같은 약속이다. 맞는 조항이 없으면 "근거 없음"(빈칸)으로 둔다.
+    - 직접 넣은 항목은 출처를 "자체"로 적는다 (기능설계메모 v2).
     - 항목 글을 고치면 내용이 달라진 것이라, 4단계에서 고른 결과와 메모를 비운다.
 
 이 파일은 메뉴에 나오는 화면이 아니라서 app.py의 PAGES에는 넣지 않는다.
@@ -16,31 +16,51 @@
 
 import streamlit as st
 
+from ai.laws import basis_candidates
+
 MAX_ITEM_LENGTH = 200  # 항목 한 줄에 너무 긴 글이 들어가지 않게
 SOURCE_OWN = "자체"  # 기능설계메모 v2 약속: 출처는 "AI생성" 또는 "자체"
+NO_BASIS = "근거 없음"
 
 # 편집 중인 상태를 적어 두는 칸 이름
 EDITING_KEY = "편집_수정중"  # 지금 고치고 있는 항목의 번호
 DELETED_KEY = "편집_지운항목"  # 방금 지운 항목 (되돌리기용)
-LAST_NUMBER_KEY = "편집_쓴번호"  # 지금까지 쓴 가장 큰 번호 (지운 번호를 다시 쓰지 않으려고)
 
 
 def reset_editor_state() -> None:
-    """체크리스트를 새로 만들 때 편집 중이던 상태와 번호 기억을 지운다."""
+    """체크리스트를 새로 만들거나 편집을 끝낼 때 편집 중이던 상태를 지운다."""
     st.session_state.pop(EDITING_KEY, None)
     st.session_state.pop(DELETED_KEY, None)
-    st.session_state.pop(LAST_NUMBER_KEY, None)
 
 
-def next_number(items: list) -> int:
-    """새 항목에 붙일 번호: 지금까지 쓴 가장 큰 번호 + 1 (지운 번호는 다시 쓰지 않음)."""
-    biggest = max([row["번호"] for row in items], default=0)
-    return max(biggest, st.session_state.get(LAST_NUMBER_KEY, 0)) + 1
+def renumber(items: list) -> None:
+    """지우거나 되돌린 뒤 번호를 1부터 다시 매긴다."""
+    for number, row in enumerate(items, start=1):
+        row["번호"] = number
 
 
-def remember_number(number: int) -> None:
-    """지운 항목의 번호도 '쓴 번호'로 기억해 둔다."""
-    st.session_state[LAST_NUMBER_KEY] = max(number, st.session_state.get(LAST_NUMBER_KEY, 0))
+def basis_options(industry, current: str = "") -> list:
+    """근거로 고를 수 있는 조항 목록. 맨 앞은 "근거 없음".
+    지금 붙어 있는 근거가 목록에 없으면(업종을 바꾼 경우 등) 지워지지 않게 그것도 넣는다."""
+    try:
+        labels = [row["조항"] for row in basis_candidates(industry)]
+    except (OSError, ValueError, KeyError, TypeError):
+        labels = []  # 법령 설정을 못 읽어도 편집은 되게 한다
+    if current and current not in labels:
+        labels.insert(0, current)
+    return [NO_BASIS] + labels
+
+
+def pick_basis(label: str, options: list, current: str, key: str) -> str:
+    """근거 고르기 칸. 고른 조항 이름을 돌려준다 ("근거 없음"이면 빈칸)."""
+    chosen = st.selectbox(
+        label,
+        options,
+        index=options.index(current) if current in options else 0,
+        key=key,
+        help="2단계 법령 표에 있는 조항 중에서 골라요. 맞는 조항이 없으면 '근거 없음'으로 두세요.",
+    )
+    return "" if chosen == NO_BASIS else chosen
 
 
 def check_text(text: str, items: list, skip_number=None):
@@ -55,8 +75,9 @@ def check_text(text: str, items: list, skip_number=None):
     return None
 
 
-def show_checklist_editor(checklist: list) -> None:
-    """체크리스트(list)를 그 자리에서 고친다. 바뀐 내용은 같은 목록에 바로 저장된다."""
+def show_checklist_editor(checklist: list, industry=None) -> None:
+    """체크리스트(list)를 그 자리에서 고친다. 바뀐 내용은 같은 목록에 바로 저장된다.
+    industry: 업종 이름. 근거 고르기 목록을 그 업종 조항으로 보여준다."""
     st.caption("항목을 고치거나 지울 수 있고, 맨 아래에서 회사에서 쓰는 항목을 더 넣을 수 있어요. 다 고쳤으면 스위치를 꺼 주세요.")
 
     # 방금 지운 항목이 있으면 되돌릴 수 있게 한다 (잘못 누른 경우)
@@ -66,6 +87,7 @@ def show_checklist_editor(checklist: list) -> None:
         info_col.info(f"\"{deleted['항목']['항목']}\" 항목을 지웠어요.")
         if undo_col.button("되돌리기", width="stretch"):
             checklist.insert(min(deleted["위치"], len(checklist)), deleted["항목"])
+            renumber(checklist)
             st.session_state.pop(DELETED_KEY, None)
             st.rerun()
 
@@ -75,12 +97,19 @@ def show_checklist_editor(checklist: list) -> None:
         number = row["번호"]
         with st.container(border=True):
             if number == editing:
-                # 고치는 중: 글 칸과 저장·취소 버튼
+                # 고치는 중: 항목 글 칸, 근거 고르기, 저장·취소 버튼
                 new_text = st.text_area(
-                    f"{number}번 항목 고치기",
+                    f"{number}번 항목",
                     value=row["항목"],
                     max_chars=MAX_ITEM_LENGTH,
                     key=f"편집_글_{number}",
+                )
+                current_basis = row.get("근거", "")
+                new_basis = pick_basis(
+                    "근거",
+                    basis_options(industry, current_basis),
+                    current_basis,
+                    key=f"편집_근거_{number}",
                 )
                 save_col, cancel_col = st.columns(2)
                 if save_col.button("저장", key=f"편집_저장_{number}", type="primary", width="stretch"):
@@ -93,6 +122,7 @@ def show_checklist_editor(checklist: list) -> None:
                             row["항목"] = text
                             row["결과"] = ""  # 내용이 바뀌었으니 예전 점검 결과는 비운다
                             row["메모"] = ""
+                        row["근거"] = new_basis
                         st.session_state.pop(EDITING_KEY, None)
                         st.rerun()
                 if cancel_col.button("취소", key=f"편집_취소_{number}", width="stretch"):
@@ -108,18 +138,19 @@ def show_checklist_editor(checklist: list) -> None:
                     st.session_state[EDITING_KEY] = number
                     st.rerun()
                 if delete_col.button("지우기", key=f"편집_지우기_{number}", width="stretch"):
-                    remember_number(number)
                     st.session_state[DELETED_KEY] = {"위치": index, "항목": checklist.pop(index)}
+                    renumber(checklist)  # 뒤 항목 번호를 하나씩 앞당긴다
                     st.session_state.pop(EDITING_KEY, None)
                     st.rerun()
 
-    # 항목 추가: 회사 자체 점검 항목을 넣는다 (근거는 비워 둠)
+    # 항목 추가: 회사 자체 점검 항목을 넣는다
     with st.form("편집_추가", clear_on_submit=True):
         new_item = st.text_input(
             "항목 추가",
             max_chars=MAX_ITEM_LENGTH,
             placeholder="예: 소화기가 정해진 자리에 있고 압력이 정상인가",
         )
+        new_basis = pick_basis("근거", basis_options(industry), "", key="편집_추가_근거")
         if st.form_submit_button("+ 항목 추가", width="stretch"):
             text = new_item.strip()
             problem = check_text(text, checklist)
@@ -127,9 +158,9 @@ def show_checklist_editor(checklist: list) -> None:
                 st.warning(problem)
             else:
                 checklist.append({
-                    "번호": next_number(checklist),
+                    "번호": len(checklist) + 1,
                     "항목": text,
-                    "근거": "",
+                    "근거": new_basis,
                     "출처": SOURCE_OWN,
                     "결과": "",
                     "메모": "",
