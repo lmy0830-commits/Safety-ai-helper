@@ -5,13 +5,18 @@
 형식은 기능설계메모 v2의 데이터 약속을 따른다:
     [{"번호": 1, "항목": "...", "근거": "...", "출처": "AI생성", "결과": "", "메모": ""}, ...]
 
-이번에 만든 것: 체크리스트 보여주기 (이슈 #16 첫 번째 할 일)
-다음에 만들 것: 항목 추가·삭제·수정, 적합·부적합·해당없음 선택과 메모
+만든 것 (이슈 #16):
+    - 체크리스트 보여주기
+    - 항목 추가·삭제·수정 (직접 넣은 항목은 출처를 "자체"로 적는다)
+다음에 만들 것: 적합·부적합·해당없음 선택과 메모
 """
 
 import streamlit as st
 
 from ai.examples import load_example
+
+MAX_ITEM_LENGTH = 200  # 항목 한 줄에 너무 긴 글이 들어가지 않게
+SOURCE_OWN = "자체"  # 기능설계메모 v2 약속: 출처는 "AI생성" 또는 "자체"
 
 
 def use_example() -> None:
@@ -21,6 +26,26 @@ def use_example() -> None:
     st.session_state["체크리스트"] = example["체크리스트"]
     st.session_state["체크리스트_사업장"] = dict(st.session_state["사업장"])
     st.session_state["체크리스트_예시"] = True
+    st.session_state.pop("점검_수정중", None)
+    st.session_state.pop("점검_지운항목", None)
+
+
+def renumber(items: list) -> None:
+    """추가·삭제한 뒤 번호를 1부터 다시 매긴다."""
+    for number, row in enumerate(items, start=1):
+        row["번호"] = number
+
+
+def check_text(text: str, items: list, skip_index=None):
+    """항목 글을 확인한다. 문제가 없으면 None, 있으면 안내 문구를 돌려준다."""
+    if not text:
+        return "항목 내용을 적어 주세요."
+    if len(text) > MAX_ITEM_LENGTH:
+        return f"항목은 {MAX_ITEM_LENGTH}자까지 적을 수 있어요."
+    for index, row in enumerate(items):
+        if index != skip_index and row["항목"].strip() == text:
+            return f"{row['번호']}번에 같은 항목이 이미 있어요."
+    return None
 
 
 st.set_page_config(page_title="4단계 체크리스트 점검", layout="centered")
@@ -30,7 +55,7 @@ st.progress(4 / 6)
 checklist = st.session_state.get("체크리스트")
 
 # 3단계를 아직 안 했으면 먼저 하게 안내한다
-if not checklist:
+if checklist is None:  # 빈 목록([])은 항목을 다 지운 경우라 그대로 보여준다
     st.info("먼저 3단계에서 체크리스트를 만들어 주세요.")
     st.page_link("pages/3_체크리스트만들기.py", label="3단계 체크리스트 만들기로 가기", icon="➡️")
     if st.button("예시로 체험하기 (AI 안 씀)", help="가상의 제조업 사업장으로 미리 만든 체크리스트를 보여줘요."):
@@ -48,11 +73,80 @@ if site:
     st.caption(f"{site['업종']} · 근로자 {site['근로자수']}명 · 주요 작업: {', '.join(site['주요작업'])}")
 
 st.subheader(f"점검 항목 {len(checklist)}개")
+st.caption("항목을 고치거나 지울 수 있고, 맨 아래에서 회사에서 쓰는 항목을 더 넣을 수 있어요.")
+
+# 방금 지운 항목이 있으면 되돌릴 수 있게 한다 (휴대폰에서 잘못 누른 경우)
+deleted = st.session_state.get("점검_지운항목")
+if deleted:
+    info_col, undo_col = st.columns([3, 1], vertical_alignment="center")
+    info_col.info(f"\"{deleted['항목']['항목']}\" 항목을 지웠어요.")
+    if undo_col.button("되돌리기", width="stretch"):
+        checklist.insert(min(deleted["위치"], len(checklist)), deleted["항목"])
+        renumber(checklist)
+        st.session_state.pop("점검_지운항목", None)
+        st.rerun()
+
+editing = st.session_state.get("점검_수정중")  # 지금 고치고 있는 항목의 위치 (없으면 None)
 
 # 휴대폰에서도 보기 쉽게 표 대신 항목마다 상자 하나로 보여준다
-for row in checklist:
+for index, row in enumerate(checklist):
     with st.container(border=True):
-        st.markdown(f"**{row['번호']}. {row['항목']}**")
-        st.caption(f"근거: {row.get('근거') or '-'}")
+        if index == editing:
+            # 고치는 중: 글 칸과 저장·취소 버튼
+            new_text = st.text_area(
+                f"{row['번호']}번 항목 고치기",
+                value=row["항목"],
+                max_chars=MAX_ITEM_LENGTH,
+                key=f"점검_수정글_{index}",
+            )
+            save_col, cancel_col = st.columns(2)
+            if save_col.button("저장", key=f"점검_저장_{index}", type="primary", width="stretch"):
+                problem = check_text(new_text.strip(), checklist, skip_index=index)
+                if problem:
+                    st.warning(problem)
+                else:
+                    row["항목"] = new_text.strip()
+                    st.session_state.pop("점검_수정중", None)
+                    st.rerun()
+            if cancel_col.button("취소", key=f"점검_취소_{index}", width="stretch"):
+                st.session_state.pop("점검_수정중", None)
+                st.rerun()
+        else:
+            st.markdown(f"**{row['번호']}. {row['항목']}**")
+            basis = row.get("근거") or "-"
+            source = "직접 추가" if row.get("출처") == SOURCE_OWN else "AI"
+            st.caption(f"근거: {basis} · 만든 곳: {source}")
+            edit_col, delete_col, _ = st.columns([1, 1, 2])
+            if edit_col.button("고치기", key=f"점검_고치기_{index}", width="stretch"):
+                st.session_state["점검_수정중"] = index
+                st.rerun()
+            if delete_col.button("지우기", key=f"점검_지우기_{index}", width="stretch"):
+                st.session_state["점검_지운항목"] = {"위치": index, "항목": checklist.pop(index)}
+                renumber(checklist)
+                st.session_state.pop("점검_수정중", None)
+                st.rerun()
+
+# 항목 추가: 회사 자체 점검 항목을 넣는다 (근거는 비워 둠)
+with st.form("점검_추가", clear_on_submit=True):
+    new_item = st.text_input(
+        "항목 추가",
+        max_chars=MAX_ITEM_LENGTH,
+        placeholder="예: 소화기가 정해진 자리에 있고 압력이 정상인가",
+    )
+    if st.form_submit_button("+ 항목 추가", width="stretch"):
+        problem = check_text(new_item.strip(), checklist)
+        if problem:
+            st.warning(problem)
+        else:
+            checklist.append({
+                "번호": len(checklist) + 1,
+                "항목": new_item.strip(),
+                "근거": "",
+                "출처": SOURCE_OWN,
+                "결과": "",
+                "메모": "",
+            })
+            st.session_state.pop("점검_지운항목", None)
+            st.rerun()
 
 st.caption("AI 결과는 참고용 초안입니다. 최종 판단은 사업주와 안전 전문가가 확인해 주세요.")
