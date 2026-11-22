@@ -8,7 +8,9 @@
 만든 것 (이슈 #16):
     - 체크리스트 보여주기
     - 항목 추가·삭제·수정 (직접 넣은 항목은 출처를 "자체"로 적는다)
-다음에 만들 것: 적합·부적합·해당없음 선택과 메모
+    - 항목마다 적합·부적합·해당없음 선택과 메모 → 각 항목의 "결과", "메모" 칸에 저장
+      (아직 고르지 않은 항목은 "결과"가 빈칸 "")
+이 결과는 ② AI가 5단계 판정에 연결한다.
 """
 
 import streamlit as st
@@ -16,7 +18,9 @@ import streamlit as st
 from ai.examples import load_example
 
 MAX_ITEM_LENGTH = 200  # 항목 한 줄에 너무 긴 글이 들어가지 않게
+MAX_MEMO_LENGTH = 200
 SOURCE_OWN = "자체"  # 기능설계메모 v2 약속: 출처는 "AI생성" 또는 "자체"
+RESULTS = ["적합", "부적합", "해당없음"]  # 기능설계메모 v2 약속: 결과는 이 셋 중 하나
 
 
 def use_example() -> None:
@@ -51,6 +55,7 @@ def check_text(text: str, items: list, skip_index=None):
 st.set_page_config(page_title="4단계 체크리스트 점검", layout="centered")
 st.title("4 / 6 · 체크리스트 점검")
 st.progress(4 / 6)
+st.write("3단계 체크리스트를 현장에서 하나씩 확인해 적합/부적합을 표시해요. 이 결과는 5단계 판정에 쓰여요.")
 
 checklist = st.session_state.get("체크리스트")
 
@@ -63,8 +68,6 @@ if checklist is None:  # 빈 목록([])은 항목을 다 지운 경우라 그대
         st.rerun()
     st.stop()
 
-st.write("현장을 돌면서 항목마다 지켜지고 있는지 확인해 주세요.")
-
 if st.session_state.get("체크리스트_예시"):
     st.info("예시 체크리스트예요. 가상의 제조업 사업장 결과를 보여줘요. 내 사업장으로 하려면 1단계부터 다시 입력해 주세요.")
 
@@ -73,6 +76,7 @@ if site:
     st.caption(f"{site['업종']} · 근로자 {site['근로자수']}명 · 주요 작업: {', '.join(site['주요작업'])}")
 
 st.subheader(f"점검 항목 {len(checklist)}개")
+summary_area = st.empty()  # 몇 개 확인했는지 안내 자리 (항목을 다 그린 뒤 채움)
 
 # 점검할 때 화면이 복잡하지 않게, 편집 버튼은 스위치를 켰을 때만 보여준다
 edit_mode = st.toggle(
@@ -128,6 +132,31 @@ for index, row in enumerate(checklist):
             basis = row.get("근거") or "-"
             source = "직접 추가" if row.get("출처") == SOURCE_OWN else "AI"
             st.caption(f"근거: {basis} · 만든 곳: {source}")
+
+            # 점검 결과와 메모. 칸 이름(key)에 항목 글을 넣어서, 항목을 지우거나 고쳐도
+            # 다른 항목의 선택이 섞이지 않게 한다 (같은 항목 글은 두 번 못 넣게 막아 둠)
+            saved_result = row.get("결과", "")
+            result = st.radio(
+                f"{row['번호']}번 점검 결과",
+                RESULTS,
+                index=RESULTS.index(saved_result) if saved_result in RESULTS else None,
+                horizontal=True,
+                key=f"점검_결과_{row['항목']}",
+                label_visibility="collapsed",
+            )
+            row["결과"] = result or ""
+            memo = st.text_input(
+                f"{row['번호']}번 메모",
+                value=row.get("메모", ""),
+                max_chars=MAX_MEMO_LENGTH,
+                placeholder="메모 (부적합이면 무엇이 문제인지 적어 주세요)",
+                key=f"점검_메모_{row['항목']}",
+                label_visibility="collapsed",
+            )
+            row["메모"] = memo.strip()
+            if row["결과"] == "부적합" and not row["메모"]:
+                st.caption("부적합이면 무엇이 문제인지 메모를 남겨 주세요. 5단계 판정에 도움이 돼요.")
+
             if edit_mode:
                 edit_col, delete_col, _ = st.columns([1, 1, 2])
                 if edit_col.button("고치기", key=f"점검_고치기_{index}", width="stretch"):
@@ -163,5 +192,19 @@ if edit_mode or not checklist:
                 })
                 st.session_state.pop("점검_지운항목", None)
                 st.rerun()
+
+# 몇 개 확인했는지 위쪽에 알려 준다
+done = sum(1 for row in checklist if row.get("결과") in RESULTS)
+bad = sum(1 for row in checklist if row.get("결과") == "부적합")
+if checklist:
+    summary_area.caption(f"확인한 항목 {done} / {len(checklist)}개 · 부적합 {bad}개")
+
+st.divider()
+if checklist and done == len(checklist):
+    st.success(f"모든 항목을 확인했어요. 부적합 {bad}개는 다음 단계에서 위험 평가에 참고해요.")
+elif checklist:
+    st.info(f"아직 확인하지 않은 항목이 {len(checklist) - done}개 있어요. 나중에 다시 와서 이어서 해도 돼요.")
+if st.button("다음: 현장 위험 평가", type="primary", width="stretch"):
+    st.switch_page("pages/5_현장위험평가.py")
 
 st.caption("AI 결과는 참고용 초안입니다. 최종 판단은 사업주와 안전 전문가가 확인해 주세요.")
