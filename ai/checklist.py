@@ -122,7 +122,7 @@ def _to_int(value) -> int:
 def _ask_ai(request_text: str, system_instruction: str, model_name: str) -> list[tuple[str, int]]:
     """같은 사업장 정보·지시문·모델이면 AI를 다시 부르지 않고 저장해 둔 결과를 쓴다.
     오류가 나거나 항목이 모자라면 저장하지 않으므로, 다음에 누를 때 다시 시도한다."""
-    data = call_ai_json([request_text], system_instruction, RESPONSE_SCHEMA, model_name)
+    data = call_ai_json([request_text], system_instruction, RESPONSE_SCHEMA, model_name, task="체크리스트")
     try:
         raw_items = data["items"]
         pairs = [(_normalize_question(item["question"]), _to_int(item.get("basis_no"))) for item in raw_items]
