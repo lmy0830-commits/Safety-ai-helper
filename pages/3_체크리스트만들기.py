@@ -113,6 +113,8 @@ if checklist is not None:  # 빈 목록([])은 편집에서 항목을 다 지운
         else:
             st.info("항목이 없어요. \"항목 편집하기\"를 켜고 항목을 넣어 주세요.")
     st.success("체크리스트를 저장했어요! 이제 현장을 돌며 하나씩 확인해 볼까요?")
-    st.page_link("pages/4_체크리스트점검.py", label="다음: 체크리스트 점검", icon="➡️")
+    # 다른 단계와 같은 파란 "다음" 버튼 (작은 링크는 잘 안 보여서 바꿈)
+    if st.button("다음: 체크리스트 점검", type="primary", width="stretch"):
+        st.switch_page("pages/4_체크리스트점검.py")
 
 st.caption("AI 결과는 참고용 초안입니다. 최종 판단은 사업주와 안전 전문가가 확인해 주세요.")
