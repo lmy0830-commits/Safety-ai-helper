@@ -60,7 +60,7 @@ run_example = right_col.button(
     width="stretch",
     help="AI를 쓰지 않고, 미리 만든 제조업 예시 체크리스트를 보여줘요. 1단계 입력이 예시 사업장으로 바뀌어요.",
 )
-st.caption(f"AI를 {remaining_for_me()}번 더 쓸 수 있어요 (무료 AI를 모두가 나눠 써서 한 사람당 하루 10번). AI 없이 보려면 \"예시로 체험하기\"를 눌러 주세요.")
+count_area = st.empty()  # 남은 횟수 안내 자리 (아래에서 채움)
 
 if run_example:
     use_example()
@@ -78,6 +78,12 @@ elif run_ai:
             st.session_state["체크리스트"] = checklist
             st.session_state["체크리스트_사업장"] = dict(site)
             st.session_state.pop("체크리스트_예시", None)
+
+# 남은 횟수는 버튼을 처리한 뒤에 적는다 (먼저 적으면 방금 쓴 1번이 빠진 숫자가 보임)
+count_area.caption(
+    f"AI를 {remaining_for_me()}번 더 쓸 수 있어요 (무료 AI를 모두가 나눠 써서 한 사람당 하루 10번). "
+    "AI 없이 보려면 \"예시로 체험하기\"를 눌러 주세요."
+)
 
 checklist = st.session_state.get("체크리스트")
 if checklist:

@@ -214,13 +214,17 @@ def _add_cached_values(sheet_xml: str, values: dict) -> str:
 
 def _place_note(vml: str) -> str:
     """메모 상자를 그 칸 바로 오른쪽 위에 뜨게 한다 (원래는 시트 맨 왼쪽에 떠서 긴 선이 생겼음)."""
+    # 엑셀은 Anchor(상자 위치)를 정해진 순서(SizeWithCells 바로 뒤)에 있을 때만 읽는다
     def anchor(m):
-        row, col = int(m.group(1)), int(m.group(2))
+        block = re.sub(r"<ns2:Anchor>.*?</ns2:Anchor>", "", m.group(0))
+        pos = re.search(r"<ns2:Row>(\d+)</ns2:Row><ns2:Column>(\d+)</ns2:Column>", block)
+        if not pos:
+            return m.group(0)
+        row, col = int(pos.group(1)), int(pos.group(2))
         top = max(row - 1, 0)
-        a = f"{col + 1}, 15, {top}, 2, {col + 3}, 15, {top + 4}, 4"
-        return m.group(0) + f"<ns2:Anchor>{a}</ns2:Anchor>"
-    vml = re.sub(r"<ns2:Anchor>.*?</ns2:Anchor>", "", vml)
-    return re.sub(r"<ns2:Row>(\d+)</ns2:Row><ns2:Column>(\d+)</ns2:Column>", anchor, vml)
+        a = f"<ns2:Anchor>{col + 1}, 15, {top}, 2, {col + 3}, 15, {top + 4}, 4</ns2:Anchor>"
+        return re.sub(r"(<ns2:SizeWithCells\s*/>)", r"\1" + a, block, count=1)
+    return re.sub(r"<ns2:ClientData[^>]*>.*?</ns2:ClientData>", anchor, vml, flags=re.S)
 
 
 def _finish_file(data: bytes, sheet_names: list[str], cached: dict) -> bytes:
