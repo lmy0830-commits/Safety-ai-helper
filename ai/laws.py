@@ -89,3 +89,27 @@ def pick_basis(candidates: list[dict], number) -> str:
     except (TypeError, ValueError):
         return ""
     return candidates[number - 1]["조항"] if 1 <= number <= len(candidates) else ""
+
+
+# ---------------- 근로자 수별 의무·과태료 안내 (이슈 #52, 문구는 ① PM 확인, 근거 #7) ----------------
+
+DUTY_ALL = "위험성평가는 근로자 수와 관계없이 모든 사업주가 해야 하는 의무예요. (산업안전보건법 제36조)"
+DUTY_CONSTRUCTION = "건설업은 공사금액 50억 원 이상이면 2027년 1월 1일부터 과태료가 부과돼요."
+
+
+def duty_notice(worker_count, industry: str | None) -> list[str]:
+    """근로자 수·업종에 맞는 위험성평가 의무 안내 문구 (과태료 금액은 쓰지 않음, 시행령 확정 전)."""
+    lines = [DUTY_ALL]
+    try:
+        n = int(worker_count)
+    except (TypeError, ValueError):
+        n = 0
+    if n >= 50:
+        lines.append("2027년 1월 1일부터 위험성평가를 하지 않으면 과태료가 부과돼요.")
+    elif n >= 5:
+        lines.append("2028년 1월 1일부터 과태료가 부과돼요. 중대재해처벌법도 적용되는 규모예요.")
+    elif n >= 1:
+        lines.append("작은 사업장도 위험성평가는 의무예요. 과태료는 2028년 1월 1일부터 적용돼요.")
+    if industry == "건설업":
+        lines.append(DUTY_CONSTRUCTION)
+    return lines
