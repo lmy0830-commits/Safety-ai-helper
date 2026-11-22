@@ -17,6 +17,8 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 from openpyxl.comments import Comment
+from openpyxl.formatting.rule import CellIsRule
+from openpyxl.styles import Font, PatternFill
 
 from ai import judgment as J
 from ai.common import PROJECT_ROOT
@@ -95,7 +97,9 @@ def _basic_info(ws, site: dict | None, rows: list[dict], today: date) -> None:
     ws["B5"] = site.get("근로자수", "")
     ws["D5"] = ""  # 평가 구분: 최초/정기/수시/상시 중 사용자가 고름
     ws["B6"] = today
-    ws["B7"] = ", ".join(site.get("주요작업", []) or tasks)
+    # 평가 대상 작업 = 1단계 주요 작업 + 5단계 작업 이름 (같은 이름은 한 번, #59)
+    all_tasks = list(dict.fromkeys([t for t in [*site.get("주요작업", []), *tasks] if t]))
+    ws["B7"] = ", ".join(all_tasks)
     ws["B9"] = ""  # 그 밖의 참여 방법 (청취 칸이 생기면 채움)
     ws["B10"] = ""
     ws["B11"] = ""  # 결과 공유 방법은 사용자가 고름
@@ -154,6 +158,21 @@ def _criteria(ws) -> None:
             ws.cell(5 + i, 2 + k).value = J.MATRIX[state][sev]
 
 
+def _color_levels(ws, ranges: list[str]) -> None:
+    """위험성 칸에 색: 상 빨강, 중 주황, 하 초록 (화면과 같은 색, #22).
+    엑셀 '조건부 서식'이라 엑셀에서 값을 바꿔도 색이 따라 바뀐다."""
+    for level in J.LEVELS:
+        color = J.COLORS[level].lstrip("#").upper()
+        rule = CellIsRule(
+            operator="equal",
+            formula=[f'"{level}"'],
+            fill=PatternFill(start_color=color, end_color=color, fill_type="solid"),
+            font=Font(color="FFFFFF", bold=True),
+        )
+        for cell_range in ranges:
+            ws.conditional_formatting.add(cell_range, rule)
+
+
 def build_report(result: dict, site: dict | None = None, today: date | None = None,
                  template: Path = TEMPLATE_PATH) -> bytes:
     """5단계 결과(st.session_state["위험평가"])로 엑셀 보고서 파일 내용(bytes)을 만든다."""
@@ -167,6 +186,9 @@ def build_report(result: dict, site: dict | None = None, today: date | None = No
     _risk_table(wb["위험성평가표"], rows)
     _action_plan(wb["감소대책 실행계획"], rows)
     _criteria(wb["판정기준"])
+    _color_levels(wb["위험성평가표"], ["J5:J60", "M5:M60"])
+    _color_levels(wb["감소대책 실행계획"], ["C5:C60", "H5:H60"])
+    _color_levels(wb["판정기준"], ["B5:D7"])
     wb.calculation.fullCalcOnLoad = True  # 엑셀이 열 때 수식을 다시 계산
     out = BytesIO()
     wb.save(out)
