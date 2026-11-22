@@ -400,7 +400,7 @@ if ACCIDENT_CONFIG_ERROR is not None:
 site = st.session_state.get("사업장")  # 1단계를 했으면 업종·주요 작업을 같이 보낸다
 
 left_col, right_col = st.columns([3, 2])
-run_ai = left_col.button("위험성평가 만들기", type="primary", width="stretch")
+run_ai = left_col.button("AI로 위험성평가 만들기", type="primary", width="stretch")
 run_example = right_col.button(
     "예시로 체험하기",
     width="stretch",

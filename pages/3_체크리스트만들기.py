@@ -57,7 +57,7 @@ if st.session_state.get("체크리스트_사업장") != site:
 
 st.divider()
 left_col, right_col = st.columns([3, 2])
-run_ai = left_col.button("체크리스트 만들기", type="primary", width="stretch")
+run_ai = left_col.button("AI로 체크리스트 만들기", type="primary", width="stretch")
 run_example = right_col.button(
     "예시로 체험하기",
     width="stretch",
@@ -112,7 +112,7 @@ if checklist is not None:  # 빈 목록([])은 편집에서 항목을 다 지운
             )
         else:
             st.info("항목이 없어요. \"항목 편집하기\"를 켜고 항목을 넣어 주세요.")
-    st.success("체크리스트를 저장했어요. 다음 단계에서 현장을 돌며 하나씩 확인해요.")
+    st.success("체크리스트를 저장했어요! 이제 현장을 돌며 하나씩 확인해 볼까요?")
     st.page_link("pages/4_체크리스트점검.py", label="다음: 체크리스트 점검", icon="➡️")
 
 st.caption("AI 결과는 참고용 초안입니다. 최종 판단은 사업주와 안전 전문가가 확인해 주세요.")

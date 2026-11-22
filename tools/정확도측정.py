@@ -1,7 +1,7 @@
 """정확도 측정 (이슈 #20, ② AI·배포)
 
 ① PM의 정답표(테스트자료/2026-11-22_정답표_v1.json)로 5단계 AI가 위험요인을 얼마나 맞히는지 잰다.
-앱 화면(5단계)을 그대로 실행해서 사진 + 작업 이름을 넣고 "위험성평가 만들기"를 누른 결과를 채점한다.
+앱 화면(5단계)을 그대로 실행해서 사진 + 작업 이름을 넣고 "AI로 위험성평가 만들기"를 누른 결과를 채점한다.
 
 채점 (정답표 문서의 채점 방법)
   ① 찾음: 정답 위험요인과 같은 재해유형을 AI가 찾았는지
@@ -97,7 +97,7 @@ def run_app(answer: dict, use_fake: bool) -> tuple[list[dict], str]:
         at.run()
         at.switch_page("pages/5_현장위험평가.py").run()
         at.text_area[0].set_value(answer["작업"])
-        [b for b in at.button if b.label == "위험성평가 만들기"][0].click().run()
+        [b for b in at.button if b.label == "AI로 위험성평가 만들기"][0].click().run()
         if at.exception:
             return [], f"앱 오류: {at.exception[0].message}"
         result = at.session_state["위험평가_원본"] if "위험평가_원본" in at.session_state else None
