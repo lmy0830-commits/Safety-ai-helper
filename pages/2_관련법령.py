@@ -8,7 +8,7 @@
 import streamlit as st
 
 from ai.common import logger
-from ai.laws import article_label, laws_for, load_laws
+from ai.laws import article_label, duty_notice, laws_for, load_laws
 
 st.set_page_config(page_title="2단계 관련 법령", layout="centered")
 st.title("2 / 6 · 관련 법령")
@@ -26,6 +26,9 @@ except (OSError, ValueError, KeyError, TypeError) as e:
     logger.error(f"법령 설정 읽기 실패 | 오류종류={type(e).__name__} | message={e}")
     st.info("법령 자료를 읽지 못했어요. 관리자에게 알려 주세요. (관리자: 설정/법령.json을 확인해 주세요)")
     st.stop()
+
+# 근로자 수에 따른 위험성평가 의무·과태료 안내 (#52)
+st.info("\n\n".join(duty_notice(site.get("근로자수"), site.get("업종"))), icon="📌")
 
 st.write(f"**{site['업종']}**에서 주요 작업과 관련해 지켜야 할 산업안전보건 법령이에요.")
 st.caption(f"입력한 주요 작업: {', '.join(site['주요작업'])}")
