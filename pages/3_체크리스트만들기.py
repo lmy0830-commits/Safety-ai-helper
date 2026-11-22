@@ -13,6 +13,7 @@ from ai.checklist import generate_checklist
 from ai.common import handle_ai_error, has_api_key
 from ai.examples import load_example
 from ai.limits import remaining_for_me
+from pages.checklist_editor import reset_editor_state, show_checklist_editor  # 항목 편집 (③ 화면)
 
 
 def use_example() -> None:
@@ -23,6 +24,7 @@ def use_example() -> None:
     st.session_state["체크리스트"] = example["체크리스트"]
     st.session_state["체크리스트_사업장"] = dict(st.session_state["사업장"])
     st.session_state["체크리스트_예시"] = True
+    reset_editor_state()
 
 st.set_page_config(page_title="3단계 체크리스트 만들기", layout="centered")
 st.title("3 / 6 · 체크리스트 만들기")
@@ -51,6 +53,7 @@ st.page_link("pages/1_사업장정보.py", label="사업장 정보 고치기", i
 # 사업장 정보가 바뀌면 예전 체크리스트는 맞지 않으므로 지운다
 if st.session_state.get("체크리스트_사업장") != site:
     st.session_state.pop("체크리스트", None)
+    reset_editor_state()
 
 st.divider()
 left_col, right_col = st.columns([3, 2])
@@ -78,6 +81,7 @@ elif run_ai:
             st.session_state["체크리스트"] = checklist
             st.session_state["체크리스트_사업장"] = dict(site)
             st.session_state.pop("체크리스트_예시", None)
+            reset_editor_state()
 
 # 남은 횟수는 버튼을 처리한 뒤에 적는다 (먼저 적으면 방금 쓴 1번이 빠진 숫자가 보임)
 count_area.caption(
@@ -86,7 +90,7 @@ count_area.caption(
 )
 
 checklist = st.session_state.get("체크리스트")
-if checklist:
+if checklist is not None:  # 빈 목록([])은 편집에서 항목을 다 지운 경우라 그대로 보여준다
     st.subheader("점검 체크리스트")
     if st.session_state.get("체크리스트_예시"):
         st.info("예시 체크리스트예요. AI를 쓰지 않고 미리 만든 가상의 제조업 사업장 결과를 보여줘요. 내 사업장으로 하려면 1단계에서 다시 입력해 주세요.")
@@ -95,10 +99,19 @@ if checklist:
         f"항목 {len(checklist)}개 · 근거가 붙은 항목 {filled}개. "
         "근거는 2단계 법령 표에 있는 조항에서만 골라요. 맞는 조항이 없으면 \"-\"로 보여요."
     )
-    st.table(
-        [{"번호": row["번호"], "항목": row["항목"], "근거": row.get("근거") or "-"} for row in checklist],
-        hide_index=True,
-    )
+    # 항목 편집 (③ 화면): 스위치를 켜면 표 대신 고치기·지우기·추가 화면이 나온다
+    if st.toggle("항목 편집하기", help="켜면 항목을 고치거나 지우고, 회사에서 쓰는 항목을 더 넣을 수 있어요."):
+        show_checklist_editor(checklist)
+    else:
+        st.session_state.pop("편집_수정중", None)  # 스위치를 끄면 고치던 것과 되돌리기 안내는 정리
+        st.session_state.pop("편집_지운항목", None)
+        if checklist:
+            st.table(
+                [{"번호": row["번호"], "항목": row["항목"], "근거": row.get("근거") or "-"} for row in checklist],
+                hide_index=True,
+            )
+        else:
+            st.info("항목이 없어요. \"항목 편집하기\"를 켜고 항목을 넣어 주세요.")
     st.success("체크리스트를 저장했어요. 다음 단계에서 현장을 돌며 하나씩 확인해요.")
     st.page_link("pages/4_체크리스트점검.py", label="다음: 체크리스트 점검", icon="➡️")
 
