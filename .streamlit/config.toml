@@ -1,0 +1,14 @@
+# 사이트 색 설정 (이슈 #43 투표 결과: A 파랑)
+# 버튼과 진행 막대는 파란색, 왼쪽 메뉴는 연한 하늘색입니다.
+# 이 파일만 바꾸면 사이트 전체 색이 바뀌고, 화면 코드는 고치지 않아도 됩니다.
+
+[theme]
+base = "light"
+primaryColor = "#1D4ED8"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F1F5FD"
+textColor = "#1F2937"
+
+[theme.sidebar]
+backgroundColor = "#EAF1FB"
+secondaryBackgroundColor = "#FFFFFF"
