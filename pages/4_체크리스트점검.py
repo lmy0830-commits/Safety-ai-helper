@@ -73,7 +73,19 @@ if site:
     st.caption(f"{site['업종']} · 근로자 {site['근로자수']}명 · 주요 작업: {', '.join(site['주요작업'])}")
 
 st.subheader(f"점검 항목 {len(checklist)}개")
-st.caption("항목을 고치거나 지울 수 있고, 맨 아래에서 회사에서 쓰는 항목을 더 넣을 수 있어요.")
+
+# 점검할 때 화면이 복잡하지 않게, 편집 버튼은 스위치를 켰을 때만 보여준다
+edit_mode = st.toggle(
+    "항목 편집하기",
+    key="점검_편집모드",
+    help="켜면 항목을 고치거나 지우고, 회사에서 쓰는 항목을 더 넣을 수 있어요.",
+)
+if not edit_mode:
+    # 스위치를 끄면 고치던 것과 되돌리기 안내는 정리한다
+    st.session_state.pop("점검_수정중", None)
+    st.session_state.pop("점검_지운항목", None)
+else:
+    st.caption("항목을 고치거나 지울 수 있고, 맨 아래에서 회사에서 쓰는 항목을 더 넣을 수 있어요. 다 고쳤으면 스위치를 꺼 주세요.")
 
 # 방금 지운 항목이 있으면 되돌릴 수 있게 한다 (휴대폰에서 잘못 누른 경우)
 deleted = st.session_state.get("점검_지운항목")
@@ -116,37 +128,40 @@ for index, row in enumerate(checklist):
             basis = row.get("근거") or "-"
             source = "직접 추가" if row.get("출처") == SOURCE_OWN else "AI"
             st.caption(f"근거: {basis} · 만든 곳: {source}")
-            edit_col, delete_col, _ = st.columns([1, 1, 2])
-            if edit_col.button("고치기", key=f"점검_고치기_{index}", width="stretch"):
-                st.session_state["점검_수정중"] = index
-                st.rerun()
-            if delete_col.button("지우기", key=f"점검_지우기_{index}", width="stretch"):
-                st.session_state["점검_지운항목"] = {"위치": index, "항목": checklist.pop(index)}
-                renumber(checklist)
-                st.session_state.pop("점검_수정중", None)
-                st.rerun()
+            if edit_mode:
+                edit_col, delete_col, _ = st.columns([1, 1, 2])
+                if edit_col.button("고치기", key=f"점검_고치기_{index}", width="stretch"):
+                    st.session_state["점검_수정중"] = index
+                    st.rerun()
+                if delete_col.button("지우기", key=f"점검_지우기_{index}", width="stretch"):
+                    st.session_state["점검_지운항목"] = {"위치": index, "항목": checklist.pop(index)}
+                    renumber(checklist)
+                    st.session_state.pop("점검_수정중", None)
+                    st.rerun()
 
-# 항목 추가: 회사 자체 점검 항목을 넣는다 (근거는 비워 둠)
-with st.form("점검_추가", clear_on_submit=True):
-    new_item = st.text_input(
-        "항목 추가",
-        max_chars=MAX_ITEM_LENGTH,
-        placeholder="예: 소화기가 정해진 자리에 있고 압력이 정상인가",
-    )
-    if st.form_submit_button("+ 항목 추가", width="stretch"):
-        problem = check_text(new_item.strip(), checklist)
-        if problem:
-            st.warning(problem)
-        else:
-            checklist.append({
-                "번호": len(checklist) + 1,
-                "항목": new_item.strip(),
-                "근거": "",
-                "출처": SOURCE_OWN,
-                "결과": "",
-                "메모": "",
-            })
-            st.session_state.pop("점검_지운항목", None)
-            st.rerun()
+# 항목 추가: 회사 자체 점검 항목을 넣는다 (근거는 비워 둠). 편집 스위치를 켰을 때만 보인다
+# 항목을 다 지웠을 때는 스위치를 안 켜도 바로 넣을 수 있게 보여준다
+if edit_mode or not checklist:
+    with st.form("점검_추가", clear_on_submit=True):
+        new_item = st.text_input(
+            "항목 추가",
+            max_chars=MAX_ITEM_LENGTH,
+            placeholder="예: 소화기가 정해진 자리에 있고 압력이 정상인가",
+        )
+        if st.form_submit_button("+ 항목 추가", width="stretch"):
+            problem = check_text(new_item.strip(), checklist)
+            if problem:
+                st.warning(problem)
+            else:
+                checklist.append({
+                    "번호": len(checklist) + 1,
+                    "항목": new_item.strip(),
+                    "근거": "",
+                    "출처": SOURCE_OWN,
+                    "결과": "",
+                    "메모": "",
+                })
+                st.session_state.pop("점검_지운항목", None)
+                st.rerun()
 
 st.caption("AI 결과는 참고용 초안입니다. 최종 판단은 사업주와 안전 전문가가 확인해 주세요.")
