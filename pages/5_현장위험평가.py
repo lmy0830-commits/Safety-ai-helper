@@ -266,11 +266,11 @@ def apply_edits(original_rows: list[dict], edited: pd.DataFrame) -> list[dict]:
             row["개선 후 안전조치 상태"] = _pick(
                 change.get("개선 후 안전조치 상태"), J.SAFETY_STATES, row["개선 후 안전조치 상태"]
             )
-            # 사람이 고친 이유를 적으면 그게 판단 이유가 된다 (AI가 쓴 이유는 원본에 남아 있다)
+            # 사람이 고친 이유를 적으면 판단 이유 뒤에 붙인다 (#59, 엑셀 양식은 그대로)
             reason = change.get("고친 이유")
             reason = "" if reason is None or (isinstance(reason, float) and pd.isna(reason)) else str(reason).strip()
             if reason:
-                row["판단 이유"] = reason
+                row["판단 이유"] = f"{row['판단 이유']} (고친 이유: {reason})"
             row["판단 이유 고침"] = bool(reason)
         apply_judgment(row)
     return rows
@@ -445,7 +445,7 @@ if original:
         st.markdown("**판정 고치기**")
         st.caption(
             "AI가 고른 안전조치 상태나 다치면이 현장과 다르면 칸을 눌러 고르세요. 위험성이 표에 따라 바로 바뀌어요. "
-            "고쳤다면 '고친 이유'도 한 줄 적어 주세요 (보고서의 판단 이유에 들어가요)."
+            "고쳤다면 '고친 이유'도 한 줄 적어 주세요 (보고서의 판단 이유 뒤에 붙어요)."
         )
         edited = st.data_editor(
             pd.DataFrame(
