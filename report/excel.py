@@ -10,10 +10,13 @@
 위험성·허용 여부·수정 여부·조치 기한은 엑셀 수식이 계산한다 (엑셀에서 목록을 바꾸면 바로 바뀌게).
 """
 
+import re
+import zipfile
 from copy import copy
 from datetime import date
 from io import BytesIO
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from openpyxl import load_workbook
 from openpyxl.comments import Comment
@@ -105,7 +108,7 @@ def _basic_info(ws, site: dict | None, rows: list[dict], today: date) -> None:
     ws["B11"] = ""  # 결과 공유 방법은 사용자가 고름
 
 
-def _risk_table(ws, rows: list[dict]) -> None:
+def _risk_table(ws, rows: list[dict], cached: dict) -> None:
     # 양식 설명에서 "예시" 문장만 뺀다 (실제 결과이므로)
     if isinstance(ws["A2"].value, str):
         ws["A2"] = ws["A2"].value.replace(" 아래는 이해를 돕기 위한 예시입니다.", "")
@@ -125,11 +128,20 @@ def _risk_table(ws, rows: list[dict]) -> None:
                                    lines[0][13] if lines else None])
     comment = ws["M5"].comment
     _fill_table(ws, 5, 7, lines)
+    # 엑셀 "제한된 보기"에서도 보이게, 수식 결과를 미리 계산해 둔다 (편집 사용을 누르면 엑셀이 다시 계산)
+    for i, r in enumerate(rows):
+        n = 5 + i
+        cached[f"J{n}"] = r["판정"]
+        cached[f"L{n}"] = J.allowance_for(r["판정"])
+        cached[f"N{n}"] = "" if r["판정"] == r["AI 원안 위험성"] else "수정함"
+    for k in range(EXTRA_ROWS):
+        n = 5 + len(rows) + k
+        cached.update({f"J{n}": "", f"L{n}": "", f"N{n}": ""})
     if comment:
         ws["M5"].comment = Comment(comment.text, comment.author)
 
 
-def _action_plan(ws, rows: list[dict]) -> None:
+def _action_plan(ws, rows: list[dict], today: date, cached: dict) -> None:
     targets = [r for r in rows if r["판정"] in ("상", "중")]  # 허용 불가만
     b = lambda n: f'=IFERROR(INDEX(위험성평가표!$E$5:$E$60,MATCH(A{n},위험성평가표!$A$5:$A$60,0)),"")'
     c = lambda n: f'=IFERROR(INDEX(위험성평가표!$J$5:$J$60,MATCH(A{n},위험성평가표!$A$5:$A$60,0)),"")'
@@ -141,6 +153,16 @@ def _action_plan(ws, rows: list[dict]) -> None:
     for _ in range(EXTRA_ROWS):
         lines.append([None, b, c, None, None, None, None, h, i])
     _fill_table(ws, 5, 6, lines)
+    for i, r in enumerate(targets):  # 미리 계산한 값 (제한된 보기용)
+        n = 5 + i
+        cached[f"B{n}"] = r["내용"]
+        cached[f"C{n}"] = r["판정"]
+        cached[f"H{n}"] = J.judge(r["개선 후 안전조치 상태"], r["다치면"])
+        due = today if r["판정"] == "상" else date.fromordinal(today.toordinal() + 7)
+        cached[f"I{n}"] = (due - date(1899, 12, 30)).days  # 엑셀 날짜 숫자
+    for k in range(EXTRA_ROWS):
+        n = 5 + len(targets) + k
+        cached.update({f"B{n}": "", f"C{n}": "", f"H{n}": "", f"I{n}": ""})
 
 
 def _interview(ws) -> None:
@@ -173,6 +195,52 @@ def _color_levels(ws, ranges: list[str]) -> None:
             ws.conditional_formatting.add(cell_range, rule)
 
 
+_FORMULA_CELL = re.compile(r'<c r="([A-Z]+[0-9]+)"([^>]*)><f>(.*?)</f>(?:<v>.*?</v>|<v\s*/>)?</c>', re.S)
+
+
+def _add_cached_values(sheet_xml: str, values: dict) -> str:
+    """수식 칸에 계산된 값을 같이 적는다. 엑셀 '제한된 보기'·휴대폰 미리보기에서도 결과가 보이게."""
+    def put(m):
+        ref, attrs, formula = m.group(1), m.group(2), m.group(3)
+        if ref not in values:
+            return m.group(0)
+        value = values[ref]
+        attrs = re.sub(r'\s+t="[^"]*"', "", attrs)
+        if isinstance(value, (int, float)):
+            return f'<c r="{ref}"{attrs}><f>{formula}</f><v>{value}</v></c>'
+        return f'<c r="{ref}"{attrs} t="str"><f>{formula}</f><v>{escape(str(value))}</v></c>'
+    return _FORMULA_CELL.sub(put, sheet_xml)
+
+
+def _place_note(vml: str) -> str:
+    """메모 상자를 그 칸 바로 오른쪽 위에 뜨게 한다 (원래는 시트 맨 왼쪽에 떠서 긴 선이 생겼음)."""
+    def anchor(m):
+        row, col = int(m.group(1)), int(m.group(2))
+        top = max(row - 1, 0)
+        a = f"{col + 1}, 15, {top}, 2, {col + 3}, 15, {top + 4}, 4"
+        return m.group(0) + f"<ns2:Anchor>{a}</ns2:Anchor>"
+    vml = re.sub(r"<ns2:Anchor>.*?</ns2:Anchor>", "", vml)
+    return re.sub(r"<ns2:Row>(\d+)</ns2:Row><ns2:Column>(\d+)</ns2:Column>", anchor, vml)
+
+
+def _finish_file(data: bytes, sheet_names: list[str], cached: dict) -> bytes:
+    """저장한 엑셀 파일 안을 조금 손본다: 수식 결과 미리 넣기, 메모 위치."""
+    src = zipfile.ZipFile(BytesIO(data))
+    out = BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
+        for item in src.infolist():
+            content = src.read(item.filename)
+            m = re.fullmatch(r"xl/worksheets/sheet(\d+)\.xml", item.filename)
+            if m:
+                name = sheet_names[int(m.group(1)) - 1]
+                if cached.get(name):
+                    content = _add_cached_values(content.decode("utf-8"), cached[name]).encode("utf-8")
+            elif item.filename.startswith("xl/drawings/") and item.filename.endswith(".vml"):
+                content = _place_note(content.decode("utf-8")).encode("utf-8")
+            dst.writestr(item, content)
+    return out.getvalue()
+
+
 def build_report(result: dict, site: dict | None = None, today: date | None = None,
                  template: Path = TEMPLATE_PATH) -> bytes:
     """5단계 결과(st.session_state["위험평가"])로 엑셀 보고서 파일 내용(bytes)을 만든다."""
@@ -181,10 +249,11 @@ def build_report(result: dict, site: dict | None = None, today: date | None = No
         raise ValueError("위험요인이 없어서 보고서를 만들 수 없어요.")
     today = today or date.today()
     wb = load_workbook(template)
+    cached = {"위험성평가표": {}, "감소대책 실행계획": {}, "기본정보": {"D12": ""}}
     _basic_info(wb["기본정보"], site, rows, today)
     _interview(wb["근로자 청취"])
-    _risk_table(wb["위험성평가표"], rows)
-    _action_plan(wb["감소대책 실행계획"], rows)
+    _risk_table(wb["위험성평가표"], rows, cached["위험성평가표"])
+    _action_plan(wb["감소대책 실행계획"], rows, today, cached["감소대책 실행계획"])
     _criteria(wb["판정기준"])
     _color_levels(wb["위험성평가표"], ["J5:J60", "M5:M60"])
     _color_levels(wb["감소대책 실행계획"], ["C5:C60", "H5:H60"])
@@ -192,4 +261,4 @@ def build_report(result: dict, site: dict | None = None, today: date | None = No
     wb.calculation.fullCalcOnLoad = True  # 엑셀이 열 때 수식을 다시 계산
     out = BytesIO()
     wb.save(out)
-    return out.getvalue()
+    return _finish_file(out.getvalue(), wb.sheetnames, cached)

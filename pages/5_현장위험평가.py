@@ -1,11 +1,13 @@
 import copy
 import html
+import io
 import json
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 from google.genai import types
+from PIL import Image, ImageOps
 
 # 모델·키·오류 안내·기록은 위험 평가와 체크리스트가 함께 쓰는 ai/common.py에 있다
 from ai.common import (
@@ -113,11 +115,30 @@ def build_system_instruction(config: dict) -> str:
 {type_lines}"""
 
 
-def build_request_text(work_text: str, site: dict | None, candidates: list[dict], has_photo: bool) -> str:
+MAX_PHOTOS = 4      # 한 번에 올릴 수 있는 사진 수 (모두 AI 한 번 호출에 같이 보냄)
+MAX_PHOTO_SIDE = 1280  # 사진 긴 변을 이 크기로 줄여서 보냄 (빠르고, AI 사용량도 줄어듦)
+
+
+def shrink_photo(data: bytes) -> tuple[bytes, str]:
+    """휴대폰 사진을 바로 세우고(회전 정보 반영), 크기를 줄여 JPG로 바꾼다.
+    사진 속 촬영 위치(GPS) 같은 정보도 이때 빠진다. 읽을 수 없는 사진이면 원본을 그대로 돌려준다."""
+    try:
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+        img = img.convert("RGB")
+        img.thumbnail((MAX_PHOTO_SIDE, MAX_PHOTO_SIDE))
+        out = io.BytesIO()
+        img.save(out, format="JPEG", quality=85)
+        return out.getvalue(), "image/jpeg"
+    except Exception:
+        return data, "image/jpeg"
+
+
+def build_request_text(work_text: str, site: dict | None, candidates: list[dict], photo_count: int) -> str:
     """AI에게 보낼 글: 작업 상황, (있으면) 1단계 사업장 정보, 근거 후보"""
     parts = []
-    if has_photo:
-        parts.append(f"[주요 근거: 위 사진]\n[보조 설명: 작업 상황]\n{work_text}")
+    if photo_count:
+        note = "" if photo_count == 1 else f" {photo_count}장 (같은 현장을 여러 방향에서 찍은 사진, 겹치는 위험요인은 한 번만 적기)"
+        parts.append(f"[주요 근거: 위 사진{note}]\n[보조 설명: 작업 상황]\n{work_text}")
     else:
         parts.append(f"[작업 상황]\n{work_text}")
     if site:
@@ -175,8 +196,7 @@ except (OSError, ValueError, KeyError, TypeError, AttributeError) as config_erro
 @st.cache_data(show_spinner=False, max_entries=100)
 def analyze(
     request_text: str,
-    image_bytes: bytes | None,
-    image_mime: str | None,
+    images: tuple,
     model_name: str,
     system_instruction: str,
     response_schema: dict,
@@ -184,10 +204,8 @@ def analyze(
     """같은 글·사진·모델·지시문으로 다시 누르면 AI를 다시 부르지 않고 저장해 둔 결과를 쓴다.
     (PM이 재해유형·법령 파일을 바꾸면 지시문이나 요청 글이 달라지므로 새로 부른다)
     오류가 나면 저장하지 않으므로, 다음에 누를 때 다시 시도한다."""
-    # 사진과 글을 한 번의 호출로 함께 보낸다
-    contents = []
-    if image_bytes:
-        contents.append(types.Part.from_bytes(data=image_bytes, mime_type=image_mime))
+    # 사진 여러 장과 글을 AI 한 번 호출로 함께 보낸다 (사진 수만큼 호출하지 않음)
+    contents = [types.Part.from_bytes(data=data, mime_type=mime) for data, mime in images]
     contents.append(request_text)
 
     data = call_ai_json(contents, system_instruction, response_schema, model_name, task="위험평가")
@@ -390,7 +408,16 @@ st.caption("💡 지금 하고 있는 안전조치도 같이 적어 주세요. �
 
 # (선택) 사진 올리기 + 안내 문구
 st.warning("얼굴이 나오거나 회사 내부 정보가 담긴 사진은 올리지 마세요.")
-photo = st.file_uploader("작업장 사진 (선택)", type=["jpg", "jpeg", "png"])
+uploaded = st.file_uploader(
+    f"작업장 사진 (선택, 최대 {MAX_PHOTOS}장)",
+    type=["jpg", "jpeg", "png"],
+    accept_multiple_files=True,
+    help="휴대폰에서는 누르면 '사진 찍기'를 골라 바로 찍어 올릴 수 있어요. 같은 현장을 여러 방향에서 찍으면 더 정확해요.",
+)
+photos = list(uploaded or [])
+if len(photos) > MAX_PHOTOS:
+    st.warning(f"사진은 {MAX_PHOTOS}장까지만 봐요. 앞의 {MAX_PHOTOS}장만 쓸게요.")
+    photos = photos[:MAX_PHOTOS]
 
 if ACCIDENT_CONFIG_ERROR is not None:
     # 재해유형 설정 파일을 읽지 못하면 분석하지 않는다 (원인은 서버 기록에만 남긴다)
@@ -424,28 +451,27 @@ if run_ai:
     elif not has_api_key():
         st.warning("AI 열쇠(API 키)가 설정되어 있지 않아요. 관리자에게 알려 주세요.")
     else:
-        image_bytes = photo.getvalue() if photo else None
-        image_mime = photo.type if photo else None
+        images = tuple(shrink_photo(p.getvalue()) for p in photos)
         try:
             candidates = basis_candidates(site.get("업종") if site else None)
             with st.spinner("AI가 위험요인을 찾고 있어요..."):
                 ai_risks = analyze(
-                    build_request_text(work_description.strip(), site, candidates, photo is not None),
-                    image_bytes,
-                    image_mime,
+                    build_request_text(work_description.strip(), site, candidates, len(images)),
+                    images,
                     MODEL_NAME,
                     build_system_instruction(ACCIDENT_CONFIG),
                     build_response_schema(ACCIDENT_CONFIG["names"]),
                 )
-            result = build_result(ai_risks, photo.name if photo else None, ACCIDENT_CONFIG["names"], candidates)
+            photo_names = ", ".join(p.name for p in photos) or None  # 여러 장이면 이름을 쉼표로 이어 적음
+            result = build_result(ai_risks, photo_names, ACCIDENT_CONFIG["names"], candidates)
         except Exception as e:  # 어떤 오류든 원인을 기록하고, 화면에는 쉬운 안내를 보여준다
-            st.info(handle_ai_error(e, task="위험평가", has_photo=photo is not None))
+            st.info(handle_ai_error(e, task="위험평가", has_photo=bool(photos)))
         else:
             # 원본(AI 결과)과 고친 결과를 따로 둔다. 6단계 보고서는 "위험평가"를 쓴다.
             st.session_state["위험평가_원본"] = result
             st.session_state["위험평가"] = copy.deepcopy(result)
             st.session_state.pop("위험평가_예시", None)
-            st.session_state["위험평가_사진"] = image_bytes
+            st.session_state["위험평가_사진"] = [data for data, _ in images]
             st.session_state["위험평가_고치기_번호"] = st.session_state.get("위험평가_고치기_번호", 0) + 1
 
 original = st.session_state.get("위험평가_원본")
@@ -459,7 +485,9 @@ if original:
         st.caption(f"예시 작업 상황: {st.session_state['위험평가_예시']}")
     elif original["사진파일"]:
         st.caption("사진에 보이는 것을 우선 근거로, 적어주신 글을 보조 설명으로 분석했어요.")
-        st.image(st.session_state.get("위험평가_사진"), caption="올린 사진", width=240)
+        shown = st.session_state.get("위험평가_사진") or []
+        if shown:
+            st.image(shown, caption=[f"올린 사진 {i}" for i in range(1, len(shown) + 1)], width=160)
     else:
         st.caption("적어주신 글을 근거로 분석했어요.")
 
