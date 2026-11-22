@@ -406,7 +406,7 @@ run_example = right_col.button(
     width="stretch",
     help="AI를 쓰지 않고, 미리 만든 제조업 예시 결과를 보여줘요. 보고서가 맞게 나오도록 1단계 입력도 예시 사업장으로 바뀌어요.",
 )
-st.caption(f"AI를 {remaining_for_me()}번 더 쓸 수 있어요 (무료 AI를 모두가 나눠 써서 한 사람당 하루 10번). AI 없이 보려면 \"예시로 체험하기\"를 눌러 주세요.")
+count_area = st.empty()  # 남은 횟수 안내 자리 (아래에서 채움)
 
 if run_example:
     example = load_example()
@@ -445,6 +445,12 @@ if run_ai:
             st.session_state.pop("위험평가_예시", None)
             st.session_state["위험평가_사진"] = [data for data, _ in images]
             st.session_state["위험평가_고치기_번호"] = st.session_state.get("위험평가_고치기_번호", 0) + 1
+
+# 남은 횟수는 버튼을 처리한 뒤에 적는다 (먼저 적으면 방금 쓴 1번이 빠진 숫자가 보임)
+count_area.caption(
+    f"AI를 {remaining_for_me()}번 더 쓸 수 있어요 (무료 AI를 모두가 나눠 써서 한 사람당 하루 10번). "
+    "AI 없이 보려면 \"예시로 체험하기\"를 눌러 주세요."
+)
 
 original = st.session_state.get("위험평가_원본")
 if original:
