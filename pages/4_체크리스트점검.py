@@ -73,7 +73,7 @@ for row in checklist:
         source = "직접 추가" if row.get("출처") == SOURCE_OWN else "AI"
         st.caption(f"근거: {basis} · 만든 곳: {source}")
 
-        # 점검 결과와 메모. 3단계에서 항목을 지우면 번호가 바뀌므로 칸 이름(key)에 항목 글도 넣는다
+        # 점검 결과와 메모. 칸 이름(key)에 번호와 항목 글을 함께 넣어 다른 항목과 섞이지 않게 한다
         saved_result = row.get("결과", "")
         result = st.radio(
             f"{number}번 점검 결과",

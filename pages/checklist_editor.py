@@ -4,8 +4,9 @@
 항목을 고치고, 지우고(바로 되돌리기 가능), 회사에서 쓰는 항목을 더 넣을 수 있다.
 
 약속:
-    - 번호는 항상 1부터 차례대로다. 항목을 지우면 뒤 항목 번호가 하나씩 앞당겨진다.
-      (5단계가 체크리스트 번호로 연결한 뒤에 3단계에서 항목을 지우면 번호가 바뀐다는 점을 ② AI에 알림, #58)
+    - "번호"는 이름표처럼 한 번 붙으면 바뀌지 않는다. 항목을 지워도 다른 항목 번호를 다시 매기지 않는다.
+      (5단계 위험요인의 "관련체크리스트"가 이 번호로 체크리스트를 가리키기 때문, #58)
+      새로 넣는 항목은 지금까지 쓴 가장 큰 번호 다음 번호를 받는다. (번호를 앞당길지는 팀에서 다시 정하는 중)
     - 근거는 아무 글이나 적지 않고, 2단계 법령 표(설정/법령.json)에 있는 그 업종 조항 중에서 고른다.
       3단계 AI 체크리스트와 같은 약속이다. 맞는 조항이 없으면 "근거 없음"(빈칸)으로 둔다.
     - 직접 넣은 항목은 출처를 "자체"로 적는다 (기능설계메모 v2).
@@ -25,18 +26,25 @@ NO_BASIS = "근거 없음"
 # 편집 중인 상태를 적어 두는 칸 이름
 EDITING_KEY = "편집_수정중"  # 지금 고치고 있는 항목의 번호
 DELETED_KEY = "편집_지운항목"  # 방금 지운 항목 (되돌리기용)
+LAST_NUMBER_KEY = "편집_쓴번호"  # 지금까지 쓴 가장 큰 번호 (지운 번호를 다시 쓰지 않으려고)
 
 
 def reset_editor_state() -> None:
-    """체크리스트를 새로 만들거나 편집을 끝낼 때 편집 중이던 상태를 지운다."""
+    """체크리스트를 새로 만들 때 편집 중이던 상태와 번호 기억을 지운다."""
     st.session_state.pop(EDITING_KEY, None)
     st.session_state.pop(DELETED_KEY, None)
+    st.session_state.pop(LAST_NUMBER_KEY, None)
 
 
-def renumber(items: list) -> None:
-    """지우거나 되돌린 뒤 번호를 1부터 다시 매긴다."""
-    for number, row in enumerate(items, start=1):
-        row["번호"] = number
+def next_number(items: list) -> int:
+    """새 항목에 붙일 번호: 지금까지 쓴 가장 큰 번호 + 1 (지운 번호는 다시 쓰지 않음)."""
+    biggest = max([row["번호"] for row in items], default=0)
+    return max(biggest, st.session_state.get(LAST_NUMBER_KEY, 0)) + 1
+
+
+def remember_number(number: int) -> None:
+    """지운 항목의 번호도 '쓴 번호'로 기억해 둔다."""
+    st.session_state[LAST_NUMBER_KEY] = max(number, st.session_state.get(LAST_NUMBER_KEY, 0))
 
 
 def basis_options(industry, current: str = "") -> list:
@@ -87,7 +95,6 @@ def show_checklist_editor(checklist: list, industry=None) -> None:
         info_col.info(f"\"{deleted['항목']['항목']}\" 항목을 지웠어요.")
         if undo_col.button("되돌리기", width="stretch"):
             checklist.insert(min(deleted["위치"], len(checklist)), deleted["항목"])
-            renumber(checklist)
             st.session_state.pop(DELETED_KEY, None)
             st.rerun()
 
@@ -138,8 +145,8 @@ def show_checklist_editor(checklist: list, industry=None) -> None:
                     st.session_state[EDITING_KEY] = number
                     st.rerun()
                 if delete_col.button("지우기", key=f"편집_지우기_{number}", width="stretch"):
+                    remember_number(number)
                     st.session_state[DELETED_KEY] = {"위치": index, "항목": checklist.pop(index)}
-                    renumber(checklist)  # 뒤 항목 번호를 하나씩 앞당긴다
                     st.session_state.pop(EDITING_KEY, None)
                     st.rerun()
 
@@ -158,7 +165,7 @@ def show_checklist_editor(checklist: list, industry=None) -> None:
                 st.warning(problem)
             else:
                 checklist.append({
-                    "번호": len(checklist) + 1,
+                    "번호": next_number(checklist),
                     "항목": text,
                     "근거": new_basis,
                     "출처": SOURCE_OWN,
