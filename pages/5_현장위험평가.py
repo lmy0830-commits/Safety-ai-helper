@@ -2,6 +2,7 @@ import copy
 import html
 import io
 import json
+import os
 import re
 from pathlib import Path
 
@@ -27,7 +28,10 @@ from ai.examples import load_example
 from ai.limits import remaining_for_me
 
 # AI 지시문 파일 (이슈 #15: ai/프롬프트/에 저장)
-RISK_PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / "위험평가_v1.md"
+RISK_PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / "위험평가_v2.md"  # v1은 비교용으로 남김
+# 정확도 측정 도구가 이전 지시문과 비교할 때만 바꿔 쓴다 (tools/정확도측정.py --prompt). 배포 앱에서는 쓰지 않음
+if os.getenv("RISK_PROMPT_FILE"):
+    RISK_PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / os.environ["RISK_PROMPT_FILE"]
 
 # 결과 약속: 위험요인 하나마다 이 순서로 칸을 둔다 (11/18 결정 메모 4절, 11/20 보고서 양식 v3)
 # 판정·AI 원안 위험성·개선 후 위험성은 상/중/하 중 하나

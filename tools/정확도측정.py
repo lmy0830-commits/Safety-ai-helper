@@ -14,6 +14,7 @@
   python tools/정확도측정.py --all      # 시연용 국가유산 6장까지 21장 (AI 21번)
   python tools/정확도측정.py --fake     # AI 없이 채점 프로그램만 시험 (정답을 그대로 돌려주는 가짜 AI)
   python tools/정확도측정.py --only 건설_05,제조_02   # 고른 사진만 (실패한 사진 다시 할 때)
+  python tools/정확도측정.py --prompt 위험평가_v1.md  # 이전 지시문으로 (같은 날 v1·v2 비교할 때)
 결과: docs/03_테스트/기록/<오늘>_테스트_정확도측정_v1.md (이미 있으면 _v2, _v3 …)
 AI 한도: 1분에 12번을 넘지 않게 사진 사이에 6초씩 쉰다.
 """
@@ -143,6 +144,17 @@ def pct(a: int, b: int) -> str:
     return f"{a}/{b} ({a / b * 100:.0f}%)" if b else "-"
 
 
+PROMPT_NAME = ""
+
+
+def app_prompt_name() -> str:
+    """앱(5단계)이 지금 쓰는 지시문 파일 이름"""
+    import re
+    text = (ROOT / "pages" / "5_현장위험평가.py").read_text(encoding="utf-8")
+    m = re.search(r'RISK_PROMPT_PATH = .*?"(위험평가_[^"]+\.md)"', text)
+    return m.group(1) if m else "알 수 없음"
+
+
 def write_report(results: list[dict], use_fake: bool, seconds: float) -> Path:
     total = [l for r in results for l in r["점수"]["줄"]]
     found = [l for l in total if l["찾음"]]
@@ -152,7 +164,7 @@ def write_report(results: list[dict], use_fake: bool, seconds: float) -> Path:
 
     out = []
     out.append(f"# 정확도 측정 ({date.today().isoformat()}{', 가짜 AI 시험' if use_fake else ''})\n")
-    out.append("측정: ② AI·배포 / 정답표: ① PM `테스트자료/2026-11-22_정답표_v1.json` / 관련: #20\n")
+    out.append(f"측정: ② AI·배포 / 정답표: ① PM `테스트자료/2026-11-22_정답표_v1.json` / **지시문: `ai/프롬프트/{PROMPT_NAME}`** / 관련: #20\n")
     out.append("방법: 5단계 화면에 사진 1장 + 작업 이름(정답표의 \"작업\")을 넣고 실행. "
                "1단계 업종은 정답표 업종. 채점은 정답표 문서의 방법(재해유형으로 찾았는지, 판정이 같은지). "
                "정답 판정은 지금 판정표로 다시 계산(#51 반영).\n")
@@ -193,7 +205,8 @@ def write_report(results: list[dict], use_fake: bool, seconds: float) -> Path:
                "- ① PM: 더 찾은 것 중 맞는 것이 있으면 정답표 v2에 추가\n")
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    base = f"{date.today().isoformat()}_테스트_정확도측정{'_가짜AI' if use_fake else ''}{'_일부' if len(results) < 15 else ''}"
+    tag = PROMPT_NAME.replace("위험평가_", "지시문").replace(".md", "")
+    base = f"{date.today().isoformat()}_테스트_정확도측정_{tag}{'_가짜AI' if use_fake else ''}{'_일부' if len(results) < 15 else ''}"
     v = 1
     while (OUT_DIR / f"{base}_v{v}.md").exists():
         v += 1
@@ -207,6 +220,7 @@ def main():
     parser.add_argument("--all", action="store_true", help="시연용 국가유산 사진까지")
     parser.add_argument("--fake", action="store_true", help="AI 없이 채점 프로그램만 시험")
     parser.add_argument("--only", default="", help="이 사진만 (예: 건설_05,제조_02)")
+    parser.add_argument("--prompt", default="", help="이 지시문 파일로 (예: 위험평가_v1.md). 없으면 앱이 쓰는 지시문")
     args = parser.parse_args()
 
     if not args.fake and not os.getenv("AI_API_KEY"):
@@ -216,6 +230,12 @@ def main():
             sys.exit(".env에 AI_API_KEY가 없어요. 키를 넣거나 --fake로 시험해 주세요.")
     if args.fake:
         os.environ.setdefault("AI_API_KEY", "fake")
+    if args.prompt:
+        if not (ROOT / "ai" / "프롬프트" / args.prompt).exists():
+            sys.exit(f"ai/프롬프트/{args.prompt} 파일이 없어요.")
+        os.environ["RISK_PROMPT_FILE"] = args.prompt
+    global PROMPT_NAME
+    PROMPT_NAME = args.prompt or app_prompt_name()
 
     answers = json.loads(ANSWER_PATH.read_text(encoding="utf-8"))
     if args.only:
@@ -223,6 +243,7 @@ def main():
         answers = [a for a in answers if any(p in a["사진"] for p in picks)]
     elif not args.all:
         answers = [a for a in answers if a["업종"] != "국가유산 보수·관리"]
+    print(f"지시문: {PROMPT_NAME}")
     print(f"사진 {len(answers)}장 측정 시작 ({'가짜 AI' if args.fake else '진짜 AI, ' + str(len(answers)) + '번 사용'})")
 
     start = time.time()
