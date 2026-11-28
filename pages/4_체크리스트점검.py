@@ -42,7 +42,7 @@ checklist = st.session_state.get("체크리스트")
 if checklist is None:
     st.info("먼저 3단계에서 체크리스트를 만들어 주세요.")
     st.page_link("pages/3_체크리스트만들기.py", label="3단계 체크리스트 만들기로 가기", icon="➡️")
-    if st.button("예시로 체험하기 (AI 안 씀)", help="가상의 제조업 사업장으로 미리 만든 체크리스트를 보여줘요."):
+    if st.button("예시로 체험하기", help="가상의 제조업 사업장으로 미리 만든 체크리스트를 보여줘요."):
         use_example()
         st.rerun()
     st.stop()

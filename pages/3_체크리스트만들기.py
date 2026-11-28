@@ -56,7 +56,7 @@ site = st.session_state.get("사업장")
 if not site:
     st.info("먼저 1단계에서 사업장 정보를 입력해 주세요.")
     st.page_link("pages/1_사업장정보.py", label="1단계 사업장 정보로 가기", icon="➡️")
-    if st.button("예시로 체험하기 (AI 안 씀)", help="가상의 제조업 사업장으로 미리 만든 체크리스트를 보여줘요."):
+    if st.button("예시로 체험하기", help="가상의 제조업 사업장으로 미리 만든 체크리스트를 보여줘요."):
         use_example()
         st.rerun()
     st.stop()
