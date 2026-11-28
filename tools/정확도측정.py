@@ -164,7 +164,7 @@ def write_report(results: list[dict], use_fake: bool, seconds: float) -> Path:
 
     out = []
     out.append(f"# 정확도 측정 ({date.today().isoformat()}{', 가짜 AI 시험' if use_fake else ''})\n")
-    out.append(f"측정: ② AI·배포 / 정답표: ① PM `테스트자료/2026-11-22_정답표_v1.json` / **지시문: `ai/프롬프트/{PROMPT_NAME}`** / 관련: #20\n")
+    out.append(f"측정: ② AI·배포 / 정답표: ① PM `테스트자료/{ANSWER_PATH.name}` / **지시문: `ai/프롬프트/{PROMPT_NAME}`** / 관련: #20\n")
     out.append("방법: 5단계 화면에 사진 1장 + 작업 이름(정답표의 \"작업\")을 넣고 실행. "
                "1단계 업종은 정답표 업종. 채점은 정답표 문서의 방법(재해유형으로 찾았는지, 판정이 같은지). "
                "정답 판정은 지금 판정표로 다시 계산(#51 반영).\n")
@@ -216,10 +216,13 @@ def write_report(results: list[dict], use_fake: bool, seconds: float) -> Path:
 
 
 def main():
+    global ANSWER_PATH
     parser = argparse.ArgumentParser(description="정답표로 5단계 AI 정확도 측정 (#20)")
     parser.add_argument("--all", action="store_true", help="시연용 국가유산 사진까지")
     parser.add_argument("--fake", action="store_true", help="AI 없이 채점 프로그램만 시험")
     parser.add_argument("--only", default="", help="이 사진만 (예: 건설_05,제조_02)")
+    parser.add_argument("--answers", default=ANSWER_PATH.name,
+                        help="이 정답표 파일로 (테스트자료/ 안의 이름, 예: 2026-11-22_정답표_v2.json). 없으면 정답표 v1")
     parser.add_argument("--prompt", default="", help="이 지시문 파일로 (예: 위험평가_v1.md). 없으면 앱이 쓰는 지시문")
     args = parser.parse_args()
 
@@ -237,6 +240,9 @@ def main():
     global PROMPT_NAME
     PROMPT_NAME = args.prompt or app_prompt_name()
 
+    ANSWER_PATH = PHOTO_DIR / args.answers
+    if not ANSWER_PATH.exists():
+        sys.exit(f"테스트자료/{args.answers} 파일이 없어요.")
     answers = json.loads(ANSWER_PATH.read_text(encoding="utf-8"))
     if args.only:
         picks = [p.strip() for p in args.only.split(",") if p.strip()]
