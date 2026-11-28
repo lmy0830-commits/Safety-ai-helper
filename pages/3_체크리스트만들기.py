@@ -15,6 +15,7 @@ from ai.checklist import generate_checklist
 from ai.common import handle_ai_error, has_api_key
 from ai.examples import load_example
 from ai.limits import remaining_for_me
+from ai.field_check import ensure_ids
 from pages.checklist_editor import reset_editor_state, show_checklist_editor  # 항목 편집 (③ 화면)
 from pages.rerun_confirm import confirm_rerun
 
@@ -104,6 +105,7 @@ elif run_ai:
         except Exception as e:  # 위험 평가와 같은 방식으로 원인 기록 + 쉬운 안내
             st.info(handle_ai_error(e, task="체크리스트"))
         else:
+            ensure_ids(checklist)  # 항목마다 안 보이는 고유번호 (5단계 연결용, #58)
             st.session_state["체크리스트"] = checklist
             st.session_state["체크리스트_원본"] = copy.deepcopy(checklist)  # 고쳤는지 비교용
             st.session_state["체크리스트_사업장"] = dict(site)

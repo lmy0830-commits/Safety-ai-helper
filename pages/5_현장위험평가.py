@@ -26,10 +26,11 @@ from ai import judgment as J
 from ai.laws import basis_candidates, candidates_text, pick_basis
 from ai.examples import load_example
 from ai.limits import remaining_for_me
+from ai import field_check as FC
 from pages.rerun_confirm import confirm_rerun
 
 # AI 지시문 파일 (이슈 #15: ai/프롬프트/에 저장)
-RISK_PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / "위험평가_v2.md"  # v1은 비교용으로 남김
+RISK_PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / "위험평가_v3.md"  # v1·v2는 비교용으로 남김 (v3: #58)
 # 정확도 측정 도구가 이전 지시문과 비교할 때만 바꿔 쓴다 (tools/정확도측정.py --prompt). 배포 앱에서는 쓰지 않음
 if os.getenv("RISK_PROMPT_FILE"):
     RISK_PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / os.environ["RISK_PROMPT_FILE"]
@@ -40,6 +41,8 @@ RESULT_FIELDS = [
     "번호", "작업", "찾은 경로", "재해유형", "내용", "근거",
     "현재 안전조치", "안전조치 상태", "다치면", "판정", "판단 이유", "허용 여부", "AI 원안 위험성",
     "관련체크리스트", "개선가이드", "대책 유형", "잠정 조치", "개선 후 안전조치 상태", "개선 후 위험성",
+    # #58: 4단계 체크리스트 연결(화면에 안 보이는 고유번호)과 현장 확인
+    "관련체크리스트_id", "확인 필요", "확인 질문", "확인 위치", "현장 확인 답",
 ]
 # 화면 표에 보여줄 칸과 화면 이름
 DISPLAY_FIELDS = [("번호", "번호"), ("재해유형", "재해유형"), ("내용", "유해·위험요인"),
@@ -110,8 +113,10 @@ def shrink_photo(data: bytes) -> tuple[bytes, str]:
         return data, "image/jpeg"
 
 
-def build_request_text(work_text: str, site: dict | None, candidates: list[dict], photo_count: int) -> str:
-    """AI에게 보낼 글: 작업 상황, (있으면) 1단계 사업장 정보, 근거 후보"""
+def build_request_text(
+    work_text: str, site: dict | None, candidates: list[dict], photo_count: int, checklist: list | None = None
+) -> str:
+    """AI에게 보낼 글: 작업 상황, (있으면) 1단계 사업장 정보, (있으면) 4단계 점검 결과, 근거 후보"""
     parts = []
     if photo_count:
         note = "" if photo_count == 1 else f" {photo_count}장 (같은 현장을 여러 방향에서 찍은 사진, 겹치는 위험요인은 한 번만 적기)"
@@ -121,6 +126,8 @@ def build_request_text(work_text: str, site: dict | None, candidates: list[dict]
     if site:
         tasks = ", ".join(site.get("주요작업", []))
         parts.append(f"[사업장 정보]\n- 업종: {site.get('업종', '')}\n[주요 작업]\n{tasks}")
+    if checklist:
+        parts.append("[4단계 점검 결과] (번호. [결과] 체크리스트 항목)\n" + FC.checklist_for_ai(checklist))
     parts.append("[근거 후보] (번호. [업종/공통] 조항 - 확인할 것)\n" + candidates_text(candidates))
     return "\n\n".join(parts)
 
@@ -149,10 +156,18 @@ def build_response_schema(type_names: list[str]) -> dict:
                         "interim": {**text, "description": "잠정 조치"},
                         "after_state": {"type": "string", "enum": J.SAFETY_STATES, "description": "개선 후 안전조치 상태"},
                         "basis_no": {"type": "integer", "description": "[근거 후보] 번호, 없으면 0"},
+                        "checklist_nos": {
+                            "type": "array", "items": {"type": "integer"},
+                            "description": "관련 [4단계 점검 결과] 번호들, 없으면 빈 목록",
+                        },
+                        "need_check": {"type": "boolean", "description": "확인 필요 (사망·중상 위험인데 안전조치를 확인할 수 없음)"},
+                        "check_question": {**text, "description": "현장 확인 질문, 확인 필요가 아니면 빈칸"},
+                        "check_where": {**text, "description": "확인 위치, 확인 필요가 아니면 빈칸"},
                     },
                     "required": [
                         "task", "accident_type", "content", "current_measures", "safety_state", "severity",
                         "reason", "guide", "measure_type", "interim", "after_state", "basis_no",
+                        "checklist_nos", "need_check", "check_question", "check_where",
                     ],
                 },
             }
@@ -209,9 +224,10 @@ def apply_judgment(row: dict) -> dict:
 
 
 def build_result(
-    ai_risks: list[dict], photo_name: str | None, allowed_types: list[str], candidates: list[dict]
+    ai_risks: list[dict], photo_name: str | None, allowed_types: list[str], candidates: list[dict],
+    checklist: list | None = None,
 ) -> dict:
-    """AI 결과를 팀이 약속한 모양으로 정리한다."""
+    """AI 결과를 팀이 약속한 모양으로 정리한다. (판정은 AI가 고른 값 그대로, 4단계 결과는 화면에서 적용: FC.resolve)"""
     found_by = "사진" if photo_name else "순회점검"  # 청취 칸이 생기면 "청취·아차사고"도 쓴다 (#53)
     items = []
     for risk in ai_risks:
@@ -233,7 +249,15 @@ def build_result(
             "대책 유형": _pick(risk.get("measure_type"), J.MEASURE_TYPES, J.MEASURE_TYPES[0]),
             "잠정 조치": str(risk.get("interim", "")).strip(),
             "개선 후 안전조치 상태": _pick(risk.get("after_state"), J.SAFETY_STATES, "잘 되어 있음"),
+            "관련체크리스트_id": FC.ids_for_numbers(checklist, risk.get("checklist_nos")),
         }
+        # 현장 확인 목록 대상: AI가 확인 필요라고 했고, 안전조치 없음 + 사망·중상일 때만 (#58)
+        row["확인 필요"] = FC.needs_check(row["안전조치 상태"], row["다치면"], risk.get("need_check"))
+        row["확인 질문"] = str(risk.get("check_question") or "").strip() if row["확인 필요"] else ""
+        row["확인 위치"] = str(risk.get("check_where") or "").strip() if row["확인 필요"] else ""
+        if row["확인 필요"] and not row["확인 질문"]:
+            row["확인 질문"] = f"이 위험을 막는 안전조치가 현장에 있나요? ({row['현재 안전조치'] or '확인되지 않음'})"
+        row["현장 확인 답"] = ""
         apply_judgment(row)
         row["AI 원안 위험성"] = row["판정"]  # 사람이 고치기 전 값 (엑셀 "수정 여부"에 씀)
         items.append(row)
@@ -243,7 +267,7 @@ def build_result(
     numbered = []
     for number, item in enumerate(items, start=1):
         item["번호"] = number
-        numbered.append({field: item[field] for field in RESULT_FIELDS})
+        numbered.append({field: item.get(field) for field in RESULT_FIELDS})
     return {
         "사진파일": photo_name,  # 사진이 없으면 None (JSON으로는 null)
         "위험요인": numbered,
@@ -340,6 +364,8 @@ def render_result_table(rows: list[dict]) -> str:
                 value += f"<div class='sub'>{html.escape(row['허용 여부'])}</div>"
                 if level != row.get("AI 원안 위험성"):
                     value += f"<div class='sub'>수정함 (AI: {html.escape(J.display_name(row['AI 원안 위험성']))})</div>"
+                if row.get("확인 필요"):
+                    value += "<div class='sub warn'>확인 필요</div>"
                 cells.append(f"<td class='nowrap center compact' data-label='{label}'>{value}</td>")
             elif field == "번호":
                 cells.append(f"<td class='nowrap center compact' data-label='{label}'>{html.escape(str(row[field]))}</td>")
@@ -405,6 +431,21 @@ if ACCIDENT_CONFIG_ERROR is not None:
     st.stop()
 
 site = st.session_state.get("사업장")  # 1단계를 했으면 업종·주요 작업을 같이 보낸다
+checklist = st.session_state.get("체크리스트")  # 3·4단계를 했으면 점검 결과를 같이 보낸다 (#58)
+FC.ensure_ids(checklist)  # 3단계 편집에서 더한 항목에도 고유번호를 붙인다
+
+
+def field_answers() -> dict:
+    """'현장에서 확인해 주세요' 답 {위험요인 번호: 있음/없음/모름}. 다른 단계에 갔다 와도 남게 따로 둔다."""
+    return st.session_state.setdefault("현장확인_답", {})
+
+
+def base_rows() -> list[dict]:
+    """AI 결과에 지금의 4단계 점검 결과와 현장 확인 답을 적용한 것 ('판정 고치기' 전)"""
+    original = st.session_state.get("위험평가_원본")
+    if not original:
+        return []
+    return FC.resolve(original["위험요인"], st.session_state.get("체크리스트"), field_answers())
 
 left_col, right_col = st.columns([3, 2])
 run_ai = left_col.button("AI로 위험성평가 만들기", type="primary", width="stretch")
@@ -417,20 +458,23 @@ count_area = st.empty()  # 남은 횟수 안내 자리 (아래에서 채움)
 
 
 def risk_changed() -> bool:
-    """판정 고치기에서 바꾼 게 있는지 (안전조치 상태·다치면·개선 후 상태·고친 이유)"""
-    original, current = st.session_state.get("위험평가_원본"), st.session_state.get("위험평가")
-    if not original or not current:
+    """현장 확인에 답했거나, 판정 고치기에서 바꾼 게 있는지 (안전조치 상태·다치면·개선 후 상태·고친 이유)
+    4단계 점검 결과는 다시 만들어도 남으니(체크리스트에 저장) 여기서 세지 않는다."""
+    current = st.session_state.get("위험평가")
+    if not st.session_state.get("위험평가_원본") or not current:
         return False
-    shape = lambda result: [
-        (r["안전조치 상태"], r["다치면"], r["개선 후 안전조치 상태"], r["판단 이유"]) for r in result["위험요인"]
+    if any(field_answers().values()):
+        return True
+    shape = lambda rows: [
+        (r["안전조치 상태"], r["다치면"], r["개선 후 안전조치 상태"], r["판단 이유"]) for r in rows
     ]
-    return shape(original) != shape(current)
+    return shape(base_rows()) != shape(current["위험요인"])
 
 
 # 판정을 고친 게 있으면 다시 만들기 전에 물어본다 (11/28 결정)
 choice = confirm_rerun(
     "5단계", risk_changed(), run_ai, run_example,
-    "위험성평가를 새로 만들면 '판정 고치기'에서 바꾼 판정과 고친 이유가 사라져요. 다시 만들까요?",
+    "위험성평가를 새로 만들면 '현장에서 확인해 주세요' 답과 '판정 고치기'에서 바꾼 판정·고친 이유가 사라져요. 다시 만들까요?",
 )
 run_ai, run_example = choice == "ai", choice == "example"
 
@@ -442,6 +486,9 @@ if run_example:
     st.session_state["위험평가_사진"] = None
     st.session_state["위험평가_예시"] = example["작업상황"]
     st.session_state["위험평가_고치기_번호"] = st.session_state.get("위험평가_고치기_번호", 0) + 1
+    st.session_state["현장확인_답"] = {}
+    st.session_state["위험평가_고친값"] = {}
+    st.session_state.pop("위험평가_기준", None)
 
 if run_ai:
     if not work_description.strip():
@@ -454,14 +501,14 @@ if run_ai:
             candidates = basis_candidates(site.get("업종") if site else None)
             with st.spinner("AI가 위험요인을 찾고 있어요..."):
                 ai_risks = analyze(
-                    build_request_text(work_description.strip(), site, candidates, len(images)),
+                    build_request_text(work_description.strip(), site, candidates, len(images), checklist),
                     images,
                     MODEL_NAME,
                     build_system_instruction(ACCIDENT_CONFIG),
                     build_response_schema(ACCIDENT_CONFIG["names"]),
                 )
             photo_names = ", ".join(p.name for p in photos) or None  # 여러 장이면 이름을 쉼표로 이어 적음
-            result = build_result(ai_risks, photo_names, ACCIDENT_CONFIG["names"], candidates)
+            result = build_result(ai_risks, photo_names, ACCIDENT_CONFIG["names"], candidates, checklist)
         except Exception as e:  # 어떤 오류든 원인을 기록하고, 화면에는 쉬운 안내를 보여준다
             st.info(handle_ai_error(e, task="위험평가", has_photo=bool(photos)))
         else:
@@ -471,6 +518,9 @@ if run_ai:
             st.session_state.pop("위험평가_예시", None)
             st.session_state["위험평가_사진"] = [data for data, _ in images]
             st.session_state["위험평가_고치기_번호"] = st.session_state.get("위험평가_고치기_번호", 0) + 1
+            st.session_state["현장확인_답"] = {}
+            st.session_state["위험평가_고친값"] = {}
+            st.session_state.pop("위험평가_기준", None)
 
 # 남은 횟수는 버튼을 처리한 뒤에 적는다 (먼저 적으면 방금 쓴 1번이 빠진 숫자가 보임)
 count_area.caption(
@@ -495,10 +545,52 @@ if original:
     else:
         st.caption("적어주신 글을 근거로 분석했어요.")
 
-    rows = original["위험요인"]
+    rows = base_rows()  # AI 결과 + 4단계 점검 결과 + 현장 확인 답 (#58)
+    # 4단계 결과나 현장 확인 답으로 기준값이 바뀌면 '판정 고치기' 칸을 새로 그린다 (예전 값이 덮어쓰지 않게)
+    base_sign = "|".join(r["안전조치 상태"] for r in rows)
+    if st.session_state.get("위험평가_기준", base_sign) != base_sign:
+        st.session_state["위험평가_고치기_번호"] = st.session_state.get("위험평가_고치기_번호", 0) + 1
+    st.session_state["위험평가_기준"] = base_sign
+    generation = st.session_state.get("위험평가_고치기_번호", 0)
     if not rows:
         st.info("AI가 뚜렷한 위험요인을 찾지 못했어요. 작업 내용을 조금 더 자세히 적어 주세요.")
     else:
+        to_check = [r for r in rows if r.get("현장 확인 대상")]
+        if to_check:
+            # 맨 위 "현장에서 확인해 주세요" 목록 (#58 B안)
+            with st.container(border=True):
+                st.markdown(f"**📋 현장에서 확인해 주세요 ({len(to_check)}건)**")
+                st.caption(
+                    "사진이나 글로는 안전조치가 있는지 알 수 없었던 큰 위험이에요. 현장에서 보고 답하면 판정이 바로 바뀌어요. "
+                    "답하지 않으면 위험(상)과 '확인 필요'로 남아요."
+                )
+
+                def save_answer(number: int, key: str) -> None:
+                    field_answers()[number] = st.session_state.get(key) or ""
+
+                for r in to_check:
+                    key = f"현장확인_{generation}_{r['번호']}"
+                    st.markdown(f"**{r['번호']}번** · {r['확인 질문'] or r['내용']}")
+                    if r.get("확인 위치"):
+                        st.caption(f"확인 위치: {r['확인 위치']} · 위험요인: {r['내용']}")
+                    else:
+                        st.caption(f"위험요인: {r['내용']}")
+                    saved = field_answers().get(r["번호"])
+                    st.radio(
+                        f"{r['번호']}번 현장 확인 답",
+                        FC.ANSWERS,
+                        index=FC.ANSWERS.index(saved) if saved in FC.ANSWERS else None,
+                        horizontal=True,
+                        key=key,
+                        label_visibility="collapsed",
+                        on_change=save_answer,
+                        args=(r["번호"], key),
+                    )
+            if any(r.get("관련체크리스트_id") for r in rows):
+                st.caption("4단계에서 점검한 항목은 그 결과로 안전조치 상태를 정해요 (적합 → 잘 되어 있음, 부적합 → 불충분).")
+        elif any(r.get("관련체크리스트_id") for r in rows):
+            st.caption("4단계에서 점검한 항목은 그 결과로 안전조치 상태를 정해요 (적합 → 잘 되어 있음, 부적합 → 불충분).")
+
         table_area = st.container()  # 고친 내용이 위 표에 바로 보이게, 표 자리를 먼저 잡아 둔다
 
         st.markdown("**판정 고치기**")
@@ -506,6 +598,9 @@ if original:
             "AI가 고른 안전조치 상태나 다치면이 현장과 다르면 칸을 눌러 고르세요. 위험성이 표에 따라 바로 바뀌어요. "
             "고쳤다면 '고친 이유'도 한 줄 적어 주세요 (보고서의 판단 이유 뒤에 붙어요)."
         )
+        # 고친 값은 따로 적어 둔다: 다른 단계에 갔다 오면 표 칸이 처음 값으로 돌아가서, 그때 다시 채워 넣는다
+        saved_edits = st.session_state.setdefault("위험평가_고친값", {})
+        editor_key = f"위험평가_고치기_{generation}"
         edited = st.data_editor(
             pd.DataFrame(
                 [
@@ -516,6 +611,7 @@ if original:
                         "개선 후 안전조치 상태": r["개선 후 안전조치 상태"],
                         "고친 이유": "",
                         "유해·위험요인": r["내용"],
+                        **saved_edits.get(r["번호"], {}),
                     }
                     for r in rows
                 ]
@@ -534,13 +630,15 @@ if original:
             hide_index=True,
             width="stretch",
             num_rows="fixed",
-            key=f"위험평가_고치기_{st.session_state.get('위험평가_고치기_번호', 0)}",
+            key=editor_key,
         )
+        for index, change in (st.session_state.get(editor_key) or {}).get("edited_rows", {}).items():
+            saved_edits.setdefault(rows[int(index)]["번호"], {}).update(change)
         final_rows = apply_edits(rows, edited)
         # 6단계 보고서로 넘길 때는 약속한 칸만 (화면용 표시 칸 '판단 이유 고침'은 뺀다)
         st.session_state["위험평가"] = {
             **original,
-            "위험요인": [{field: row[field] for field in RESULT_FIELDS} for row in final_rows],
+            "위험요인": [{field: row.get(field) for field in RESULT_FIELDS} for row in final_rows],
         }
 
         with table_area:
@@ -559,7 +657,11 @@ if original:
                 )
                 st.caption("출처: 고용노동부 「새로운 위험성평가 안내서」(2023) 3단계 판단법, 우리 팀 판정 기준")
             with st.expander("자세히 보기 (보고서에 들어갈 칸)"):
-                detail = pd.DataFrame(final_rows).drop(columns=["관련체크리스트", "판단 이유 고침"], errors="ignore")
+                detail = pd.DataFrame(final_rows).drop(
+                    columns=["관련체크리스트_id", "판단 이유 고침", "현장 확인 대상", "확인 질문", "확인 위치"], errors="ignore"
+                )
+                detail["관련체크리스트"] = detail["관련체크리스트"].map(lambda ns: ", ".join(f"{n}번" for n in ns or []))
+                detail["확인 필요"] = detail["확인 필요"].map(lambda v: "확인 필요" if v else "")
                 for col in ["판정", "AI 원안 위험성", "개선 후 위험성"]:
                     detail[col] = detail[col].map(J.display_name)
                 st.dataframe(detail, hide_index=True, width="stretch")

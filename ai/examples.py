@@ -20,6 +20,11 @@ def load_example() -> dict:
     data = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
     rows = data["위험평가"]["위험요인"]
     for row in rows:
+        # #58 칸이 없는 예전 예시 파일도 쓸 수 있게 빈 값을 채운다
+        row.setdefault("관련체크리스트_id", [])
+        row.setdefault("확인 필요", False)
+        for field in ("확인 질문", "확인 위치", "현장 확인 답"):
+            row.setdefault(field, "")
         level = J.judge(row["안전조치 상태"], row["다치면"])
         row["판정"] = level
         row["AI 원안 위험성"] = level
