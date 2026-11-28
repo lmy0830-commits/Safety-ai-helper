@@ -7,6 +7,8 @@
 근거는 설정/법령.json에 있는 조항에서만 고른다(맞는 조항이 없으면 빈칸).
 """
 
+import copy
+
 import streamlit as st
 
 from ai.checklist import generate_checklist
@@ -14,6 +16,21 @@ from ai.common import handle_ai_error, has_api_key
 from ai.examples import load_example
 from ai.limits import remaining_for_me
 from pages.checklist_editor import reset_editor_state, show_checklist_editor  # 항목 편집 (③ 화면)
+from pages.rerun_confirm import confirm_rerun
+
+
+def checklist_changed() -> bool:
+    """사람이 손댄 게 있는지: 3단계 항목 편집(글·근거·추가·삭제) 또는 4단계 점검 결과·메모"""
+    current = st.session_state.get("체크리스트")
+    if not current:
+        return False
+    if any(row.get("결과") or row.get("메모") for row in current):
+        return True  # 4단계에서 점검한 결과가 있음
+    original = st.session_state.get("체크리스트_원본")
+    if original is None:
+        return False
+    shape = lambda rows: [(row.get("항목"), row.get("근거", "")) for row in rows]
+    return shape(current) != shape(original)
 
 
 def use_example() -> None:
@@ -22,6 +39,7 @@ def use_example() -> None:
     example = load_example()
     st.session_state["사업장"] = example["사업장"]
     st.session_state["체크리스트"] = example["체크리스트"]
+    st.session_state["체크리스트_원본"] = copy.deepcopy(example["체크리스트"])  # 고쳤는지 비교용
     st.session_state["체크리스트_사업장"] = dict(st.session_state["사업장"])
     st.session_state["체크리스트_예시"] = True
     reset_editor_state()
@@ -29,6 +47,8 @@ def use_example() -> None:
 st.set_page_config(page_title="3단계 체크리스트 만들기", layout="centered")
 st.title("3 / 6 · 체크리스트 만들기")
 st.progress(3 / 6)
+# 이 단계에서 하는 일 (모든 단계 같은 자리: 제목·진행 막대 바로 아래 한 줄, 11/22 결정)
+st.write("AI가 우리 작업에 맞는 안전 체크리스트를 만들어요. 항목은 고치거나 더할 수 있고, 4단계에서 현장을 돌며 하나씩 확인해요.")
 
 site = st.session_state.get("사업장")
 
@@ -42,7 +62,6 @@ if not site:
     st.stop()
 
 # 입력한 사업장 정보를 한눈에 보여준다
-st.write("입력한 사업장 정보로 AI가 점검 체크리스트를 만들어요.")
 st.markdown(
     f"- **업종**: {site['업종']}\n"
     f"- **근로자 수**: {site['근로자수']}명\n"
@@ -65,6 +84,13 @@ run_example = right_col.button(
 )
 count_area = st.empty()  # 남은 횟수 안내 자리 (아래에서 채움)
 
+# 고친 내용이나 4단계 점검 결과가 있으면 다시 만들기 전에 물어본다 (11/28 결정)
+choice = confirm_rerun(
+    "3단계", checklist_changed(), run_ai, run_example,
+    "체크리스트를 새로 만들면 고친 항목과 4단계 점검 결과(적합·부적합·메모)가 사라져요. 다시 만들까요?",
+)
+run_ai, run_example = choice == "ai", choice == "example"
+
 if run_example:
     use_example()
     st.rerun()
@@ -79,6 +105,7 @@ elif run_ai:
             st.info(handle_ai_error(e, task="체크리스트"))
         else:
             st.session_state["체크리스트"] = checklist
+            st.session_state["체크리스트_원본"] = copy.deepcopy(checklist)  # 고쳤는지 비교용
             st.session_state["체크리스트_사업장"] = dict(site)
             st.session_state.pop("체크리스트_예시", None)
             reset_editor_state()

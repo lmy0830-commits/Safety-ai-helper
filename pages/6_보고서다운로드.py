@@ -16,6 +16,8 @@ from report.excel import build_report
 st.set_page_config(page_title="6단계 보고서 다운로드", layout="centered")
 st.title("6 / 6 · 보고서 다운로드")
 st.progress(6 / 6)
+# 이 단계에서 하는 일 (모든 단계 같은 자리: 제목·진행 막대 바로 아래 한 줄, 11/22 결정)
+st.write("지금까지의 결과를 위험성평가 보고서(엑셀)로 내려받아요. 인쇄해서 서명하고, 위험성평가 기록으로 3년 동안 보관해요.")
 
 result = st.session_state.get("위험평가")
 site = st.session_state.get("사업장")
@@ -26,7 +28,6 @@ if not result or not result.get("위험요인"):
     st.stop()
 
 rows = result["위험요인"]
-st.write("지금까지 입력하고 고친 내용으로 위험성평가 보고서(엑셀)를 만들어요.")
 
 # 한눈에 보기
 counts = {level: sum(1 for r in rows if r["판정"] == level) for level in J.LEVELS}
