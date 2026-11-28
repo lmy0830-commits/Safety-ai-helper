@@ -62,7 +62,9 @@ def fake_ai(answer: dict):
             {"task": answer["작업"], "accident_type": r["재해유형"], "content": r["위험요인"],
              "current_measures": "", "safety_state": r["안전조치 상태"], "severity": r["다치면"],
              "reason": r["판단 이유"], "guide": "", "measure_type": "공학적", "interim": "",
-             "after_state": "잘 되어 있음", "basis_no": 0}
+             "after_state": "잘 되어 있음", "basis_no": 0,
+             "checklist_nos": [], "need_check": r["안전조치 상태"] == "없음",
+             "check_question": "(가짜) 안전조치가 있나요?", "check_where": "(가짜) 현장"}
             for r in answer["위험요인"]
         ]}
     return call
@@ -137,7 +139,13 @@ def score(answer: dict, ai_rows: list[dict]) -> dict:
             "다치면 같음": bool(match) and match["다치면"] == r["다치면"],
             "AI 위험요인": match["내용"] if match else "",
         })
-    return {"줄": lines, "더 찾은 것": [f"{a['재해유형']}: {a['내용']}" for a in left]}
+    # #58: AI가 "확인 필요"로 표시해 5단계 맨 위 "현장에서 확인해 주세요" 목록에 나오는 것
+    checks = [
+        f"{a['재해유형']} ({J.display_name(a['판정'])}): {a.get('확인 질문') or '-'}"
+        + (f" / 확인 위치: {a['확인 위치']}" if a.get("확인 위치") else "")
+        for a in ai_rows if a.get("확인 필요")
+    ]
+    return {"줄": lines, "더 찾은 것": [f"{a['재해유형']}: {a['내용']}" for a in left], "현장 확인": checks}
 
 
 def pct(a: int, b: int) -> str:
@@ -176,6 +184,9 @@ def write_report(results: list[dict], use_fake: bool, seconds: float) -> Path:
     out.append(f"| 찾은 것 중 안전조치 상태 같음 | {pct(sum(l['안전조치 같음'] for l in found), len(found))} |")
     out.append(f"| 찾은 것 중 다치면 같음 | {pct(sum(l['다치면 같음'] for l in found), len(found))} |")
     out.append(f"| 정답에 없는데 더 찾은 위험요인 | {extra}개 (틀린 것으로 보지 않음) |")
+    checks = sum(len(r["점수"].get("현장 확인", [])) for r in results)
+    asked = sum(1 for r in results if r["점수"].get("현장 확인"))
+    out.append(f"| \"현장에서 확인해 주세요\" 질문 (#58) | {checks}개 (사진 {asked}장에서) |")
     out.append(f"| 걸린 시간 | {seconds / 60:.1f}분 |\n")
 
     out.append("## 업종별\n")
@@ -201,7 +212,12 @@ def write_report(results: list[dict], use_fake: bool, seconds: float) -> Path:
     for r in results:
         for e in r["점수"]["더 찾은 것"]:
             out.append(f"- {r['사진'].replace('2026-11-22_테스트사진_', '').replace('.jpg', '')}: {e}")
-    out.append("\n## 다음에 할 것\n- 못 찾음·판정 다름이 많은 재해유형을 보고 지시문 v2에서 고칠 점 정리\n"
+    out.append("\n## \"현장에서 확인해 주세요\" 질문 (#58)\n")
+    out.append("사진·글로 안전조치를 확인하지 못한 사망·중상 위험. 앱에서는 5단계 맨 위에 질문으로 나오고, 답하기 전까지 높음(상) + 확인 필요.\n")
+    for r in results:
+        for c in r["점수"].get("현장 확인", []):
+            out.append(f"- {r['사진'].replace('2026-11-22_테스트사진_', '').replace('.jpg', '')}: {c}")
+    out.append("\n## 다음에 할 것\n- 못 찾음·판정 다름이 많은 재해유형을 보고 다음 지시문에서 고칠 점 정리\n"
                "- ① PM: 더 찾은 것 중 맞는 것이 있으면 정답표 v2에 추가\n")
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
