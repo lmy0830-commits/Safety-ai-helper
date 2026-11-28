@@ -31,5 +31,10 @@ PAGES = [
     st.Page("pages/6_보고서다운로드.py", title="6 보고서 다운로드", url_path="report"),
 ]
 
+# 왼쪽 메뉴를 좁혀도 아래 이름이 한 줄에 다 들어가는 너비까지만 줄어들게 한다 (11/28)
+st.html(
+    "<style>section[data-testid='stSidebar'] { min-width: 270px !important; }"
+    " section[data-testid='stSidebar'] [data-testid='stCaptionContainer'] { white-space: nowrap; }</style>"
+)
 st.sidebar.caption("AI 사업장 위험성평가 도우미")
 st.navigation(PAGES).run()
