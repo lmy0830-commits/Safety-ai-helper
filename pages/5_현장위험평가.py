@@ -26,6 +26,7 @@ from ai import judgment as J
 from ai.laws import basis_candidates, candidates_text, pick_basis
 from ai.examples import load_example
 from ai.limits import remaining_for_me
+from pages.rerun_confirm import confirm_rerun
 
 # AI 지시문 파일 (이슈 #15: ai/프롬프트/에 저장)
 RISK_PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / "위험평가_v2.md"  # v1은 비교용으로 남김
@@ -368,6 +369,8 @@ def render_result_table(rows: list[dict]) -> str:
 st.html(PAGE_STYLE)
 st.title("5 / 6 · 현장 위험 평가")
 st.progress(5 / 6)
+# 이 단계에서 하는 일 (모든 단계 같은 자리: 제목·진행 막대 바로 아래 한 줄, 11/22 결정)
+st.write("사진이나 글로 현장의 위험을 찾아 위험(상)·주의(중)·낮음(하)으로 판정하고 대책을 정해요. 판정이 현장과 다르면 직접 고칠 수 있어요.")
 
 # (필수) 작업 상황 입력칸
 work_description = st.text_area(
@@ -411,6 +414,25 @@ run_example = right_col.button(
     help="AI를 쓰지 않고, 미리 만든 제조업 예시 결과를 보여줘요. 보고서가 맞게 나오도록 1단계 입력도 예시 사업장으로 바뀌어요.",
 )
 count_area = st.empty()  # 남은 횟수 안내 자리 (아래에서 채움)
+
+
+def risk_changed() -> bool:
+    """판정 고치기에서 바꾼 게 있는지 (안전조치 상태·다치면·개선 후 상태·고친 이유)"""
+    original, current = st.session_state.get("위험평가_원본"), st.session_state.get("위험평가")
+    if not original or not current:
+        return False
+    shape = lambda result: [
+        (r["안전조치 상태"], r["다치면"], r["개선 후 안전조치 상태"], r["판단 이유"]) for r in result["위험요인"]
+    ]
+    return shape(original) != shape(current)
+
+
+# 판정을 고친 게 있으면 다시 만들기 전에 물어본다 (11/28 결정)
+choice = confirm_rerun(
+    "5단계", risk_changed(), run_ai, run_example,
+    "위험성평가를 새로 만들면 '판정 고치기'에서 바꾼 판정과 고친 이유가 사라져요. 다시 만들까요?",
+)
+run_ai, run_example = choice == "ai", choice == "example"
 
 if run_example:
     example = load_example()

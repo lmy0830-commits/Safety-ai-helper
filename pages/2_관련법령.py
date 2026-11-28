@@ -13,6 +13,8 @@ from ai.laws import article_label, duty_notice, laws_for, load_laws
 st.set_page_config(page_title="2단계 관련 법령", layout="centered")
 st.title("2 / 6 · 관련 법령")
 st.progress(2 / 6)
+# 이 단계에서 하는 일 (모든 단계 같은 자리: 제목·진행 막대 바로 아래 한 줄, 11/22 결정)
+st.write("우리 사업장에 적용되는 법령과 위험성평가 의무를 확인해요. 여기 나온 조항이 3단계 체크리스트와 5단계 판정의 근거가 돼요.")
 
 site = st.session_state.get("사업장")
 if not site:
