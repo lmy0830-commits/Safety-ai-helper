@@ -23,7 +23,7 @@ def load_example() -> dict:
         # #58 칸이 없는 예전 예시 파일도 쓸 수 있게 빈 값을 채운다
         row.setdefault("관련체크리스트_id", [])
         row.setdefault("확인 필요", False)
-        for field in ("확인 질문", "확인 위치", "현장 확인 답"):
+        for field in ("확인 질문", "확인 위치", "현장 확인 답", "청취 기록번호"):
             row.setdefault(field, "")
         level = J.judge(row["안전조치 상태"], row["다치면"])
         row["판정"] = level

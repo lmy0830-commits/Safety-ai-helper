@@ -39,6 +39,7 @@ def use_example() -> None:
     체크리스트와 사업장이 서로 맞아야 해서 1단계 입력도 예시 사업장으로 바꾼다."""
     example = load_example()
     st.session_state["사업장"] = example["사업장"]
+    st.session_state["청취"] = copy.deepcopy(example["청취"])  # 예시 면담 1건 (#53)
     st.session_state["체크리스트"] = example["체크리스트"]
     st.session_state["체크리스트_원본"] = copy.deepcopy(example["체크리스트"])  # 고쳤는지 비교용
     st.session_state["체크리스트_사업장"] = dict(st.session_state["사업장"])

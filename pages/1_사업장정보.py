@@ -5,8 +5,12 @@
     {"업종": "건설업", "근로자수": 10, "주요작업": ["비계 위 외벽 보수", "자재 운반"]}
 """
 
+import copy
+
+import pandas as pd
 import streamlit as st
 
+from ai import interview as IV
 from ai.checklist import clean_tasks, list_industries
 from ai.common import logger
 
@@ -70,6 +74,43 @@ if st.session_state.task_rows < MAX_TASK_ROWS:
         st.session_state.task_rows += 1
         st.rerun()
 st.caption("하나 이상 적어야 다음으로 넘어갈 수 있어요.")
+
+# ---------------- 근로자 청취 (선택, #53 / ② AI·배포가 11/29에 넣음) ----------------
+st.divider()
+st.markdown("**근로자 청취 (선택)**")
+st.caption(
+    "근로자와 면담한 내용을 적어 주세요. 다칠 뻔한 일(아차사고)은 5단계 위험성평가에 꼭 들어가요. "
+    "서명은 종이 면담 기록지에만 받아요."
+)
+st.warning("이름·병명·치료 내용은 입력하지 마세요.", icon="⚠️")
+# 다른 단계에 갔다 오면 표 칸이 처음으로 돌아가서, 그때만 저장해 둔 값으로 다시 채운다
+if "청취_편집" not in st.session_state:
+    st.session_state["청취_기준"] = copy.deepcopy(st.session_state.get("청취", []))
+base = st.session_state["청취_기준"]
+frame = pd.DataFrame(base, columns=IV.FIELDS)
+frame["면담일"] = pd.to_datetime(frame["면담일"], errors="coerce").dt.date
+edited = st.data_editor(
+    frame,
+    key="청취_편집",
+    num_rows="dynamic",
+    hide_index=True,
+    width="stretch",
+    column_config={
+        "기록번호": st.column_config.TextColumn("기록번호", help="비우면 청취-01처럼 자동으로 붙어요"),
+        "직군": st.column_config.TextColumn("직군", help="예: 하역 담당 (이름 대신)"),
+        "면담일": st.column_config.DateColumn("면담일", format="YYYY-MM-DD"),
+        "경험담": st.column_config.TextColumn("경험담", help="언제·어디서·무엇을·어떻게·왜", width="large"),
+        "근로자 의견": st.column_config.TextColumn("근로자 의견"),
+        "평가자 의견": st.column_config.TextColumn("평가자 의견"),
+        "아차사고": st.column_config.SelectboxColumn("아차사고", options=[IV.YES, IV.NO], default=IV.NO),
+    },
+)
+st.session_state["청취"] = IV.clean(edited.to_dict("records"))
+if st.session_state["청취"]:
+    near = sum(1 for r in st.session_state["청취"] if r["아차사고"] == IV.YES)
+    st.caption(f"청취 {len(st.session_state['청취'])}건 저장됨 (아차사고 {near}건). 표 아래 + 를 눌러 더 넣을 수 있어요.")
+else:
+    st.caption("표 아래 + 를 눌러 면담 기록을 넣어요. 없으면 비워 두세요.")
 
 # ---------------- 저장하고 다음으로 ----------------
 st.divider()

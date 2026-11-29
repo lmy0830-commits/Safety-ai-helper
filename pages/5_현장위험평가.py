@@ -27,6 +27,7 @@ from ai.laws import basis_candidates, candidates_text, pick_basis
 from ai.examples import load_example
 from ai.limits import remaining_for_me
 from ai import field_check as FC
+from ai import interview as IV
 from pages.rerun_confirm import confirm_rerun
 
 # AI 지시문 파일 (이슈 #15: ai/프롬프트/에 저장)
@@ -43,6 +44,7 @@ RESULT_FIELDS = [
     "관련체크리스트", "개선가이드", "대책 유형", "잠정 조치", "개선 후 안전조치 상태", "개선 후 위험성",
     # #58: 4단계 체크리스트 연결(화면에 안 보이는 고유번호)과 현장 확인
     "관련체크리스트_id", "확인 필요", "확인 질문", "확인 위치", "현장 확인 답",
+    "청취 기록번호",  # #53: 1단계 근로자 청취와 연결 (엑셀 '평가표 반영 번호')
 ]
 # 화면 표에 보여줄 칸과 화면 이름
 DISPLAY_FIELDS = [("번호", "번호"), ("재해유형", "재해유형"), ("내용", "유해·위험요인"),
@@ -114,9 +116,10 @@ def shrink_photo(data: bytes) -> tuple[bytes, str]:
 
 
 def build_request_text(
-    work_text: str, site: dict | None, candidates: list[dict], photo_count: int, checklist: list | None = None
+    work_text: str, site: dict | None, candidates: list[dict], photo_count: int, checklist: list | None = None,
+    interviews: list | None = None,
 ) -> str:
-    """AI에게 보낼 글: 작업 상황, (있으면) 1단계 사업장 정보, (있으면) 4단계 점검 결과, 근거 후보"""
+    """AI에게 보낼 글: 작업 상황, (있으면) 1단계 사업장 정보·근로자 청취, (있으면) 4단계 점검 결과, 근거 후보"""
     parts = []
     if photo_count:
         note = "" if photo_count == 1 else f" {photo_count}장 (같은 현장을 여러 방향에서 찍은 사진, 겹치는 위험요인은 한 번만 적기)"
@@ -126,6 +129,8 @@ def build_request_text(
     if site:
         tasks = ", ".join(site.get("주요작업", []))
         parts.append(f"[사업장 정보]\n- 업종: {site.get('업종', '')}\n[주요 작업]\n{tasks}")
+    if interviews:
+        parts.append("[근로자 청취] (기록번호 (직군) [아차사고] 내용)\n" + IV.for_ai(interviews))
     if checklist:
         parts.append("[4단계 점검 결과] (번호. [결과] 체크리스트 항목)\n" + FC.checklist_for_ai(checklist))
     parts.append("[근거 후보] (번호. [업종/공통] 조항 - 확인할 것)\n" + candidates_text(candidates))
@@ -163,11 +168,12 @@ def build_response_schema(type_names: list[str]) -> dict:
                         "need_check": {"type": "boolean", "description": "확인 필요 (사망·중상 위험인데 안전조치를 확인할 수 없음)"},
                         "check_question": {**text, "description": "현장 확인 질문, 확인 필요가 아니면 빈칸"},
                         "check_where": {**text, "description": "확인 위치, 확인 필요가 아니면 빈칸"},
+                        "interview_no": {**text, "description": "이 위험을 알려 준 [근로자 청취] 기록번호, 없으면 빈칸"},
                     },
                     "required": [
                         "task", "accident_type", "content", "current_measures", "safety_state", "severity",
                         "reason", "guide", "measure_type", "interim", "after_state", "basis_no",
-                        "checklist_nos", "need_check", "check_question", "check_where",
+                        "checklist_nos", "need_check", "check_question", "check_where", "interview_no",
                     ],
                 },
             }
@@ -225,10 +231,11 @@ def apply_judgment(row: dict) -> dict:
 
 def build_result(
     ai_risks: list[dict], photo_name: str | None, allowed_types: list[str], candidates: list[dict],
-    checklist: list | None = None,
+    checklist: list | None = None, interviews: list | None = None,
 ) -> dict:
     """AI 결과를 팀이 약속한 모양으로 정리한다. (판정은 AI가 고른 값 그대로, 4단계 결과는 화면에서 적용: FC.resolve)"""
-    found_by = "사진" if photo_name else "순회점검"  # 청취 칸이 생기면 "청취·아차사고"도 쓴다 (#53)
+    found_by = "사진" if photo_name else "순회점검"
+    record_nos = {r["기록번호"] for r in interviews or []}
     items = []
     for risk in ai_risks:
         accident_type = str(risk.get("accident_type", "")).strip()
@@ -251,6 +258,11 @@ def build_result(
             "개선 후 안전조치 상태": _pick(risk.get("after_state"), J.SAFETY_STATES, "잘 되어 있음"),
             "관련체크리스트_id": FC.ids_for_numbers(checklist, risk.get("checklist_nos")),
         }
+        # 근로자 청취에서 나온 위험이면 찾은 경로를 "청취·아차사고"로 (#53)
+        interview_no = str(risk.get("interview_no") or "").strip()
+        row["청취 기록번호"] = interview_no if interview_no in record_nos else ""
+        if row["청취 기록번호"]:
+            row["찾은 경로"] = IV.FOUND_BY
         # 현장 확인 목록 대상: AI가 확인 필요라고 했고, 안전조치 없음 + 사망·중상일 때만 (#58)
         row["확인 필요"] = FC.needs_check(row["안전조치 상태"], row["다치면"], risk.get("need_check"))
         row["확인 질문"] = str(risk.get("check_question") or "").strip() if row["확인 필요"] else ""
@@ -260,6 +272,12 @@ def build_result(
         row["현장 확인 답"] = ""
         apply_judgment(row)
         row["AI 원안 위험성"] = row["판정"]  # 사람이 고치기 전 값 (엑셀 "수정 여부"에 씀)
+        items.append(row)
+    # 아차사고는 반드시 평가에 넣는다 (지침 제10조): AI가 빠뜨린 것은 프로그램이 한 줄 넣고 '확인 필요'로 (#53)
+    for row in IV.near_miss_rows(items, interviews or []):
+        row["관련체크리스트"] = []
+        apply_judgment(row)
+        row["AI 원안 위험성"] = row["판정"]
         items.append(row)
     # 위험한 것부터 정렬한다 (상 → 중 → 하)
     items.sort(key=lambda r: J.LEVELS.index(r["판정"]))
@@ -481,6 +499,7 @@ run_ai, run_example = choice == "ai", choice == "example"
 if run_example:
     example = load_example()
     st.session_state["사업장"] = example["사업장"]  # 보고서의 업종·작업이 예시 결과와 맞게
+    st.session_state["청취"] = copy.deepcopy(example["청취"])  # 예시 면담 1건 (#53)
     st.session_state["위험평가_원본"] = example["위험평가"]
     st.session_state["위험평가"] = copy.deepcopy(example["위험평가"])
     st.session_state["위험평가_사진"] = None
@@ -501,14 +520,19 @@ if run_ai:
             candidates = basis_candidates(site.get("업종") if site else None)
             with st.spinner("AI가 위험요인을 찾고 있어요..."):
                 ai_risks = analyze(
-                    build_request_text(work_description.strip(), site, candidates, len(images), checklist),
+                    build_request_text(
+                        work_description.strip(), site, candidates, len(images), checklist,
+                        st.session_state.get("청취"),
+                    ),
                     images,
                     MODEL_NAME,
                     build_system_instruction(ACCIDENT_CONFIG),
                     build_response_schema(ACCIDENT_CONFIG["names"]),
                 )
             photo_names = ", ".join(p.name for p in photos) or None  # 여러 장이면 이름을 쉼표로 이어 적음
-            result = build_result(ai_risks, photo_names, ACCIDENT_CONFIG["names"], candidates, checklist)
+            result = build_result(
+                ai_risks, photo_names, ACCIDENT_CONFIG["names"], candidates, checklist, st.session_state.get("청취")
+            )
         except Exception as e:  # 어떤 오류든 원인을 기록하고, 화면에는 쉬운 안내를 보여준다
             st.info(handle_ai_error(e, task="위험평가", has_photo=bool(photos)))
         else:
