@@ -60,7 +60,7 @@ st.warning(
 
 today = datetime.now(ZoneInfo("Asia/Seoul")).date()
 try:
-    data = build_report(result, site, today)
+    data = build_report(result, site, today, interviews=st.session_state.get("청취"))
 except Exception as e:  # 원인은 서버 기록에만, 화면에는 쉬운 안내
     logger.error(f"엑셀 보고서 만들기 실패 | 오류종류={type(e).__name__} | message={e}")
     st.info("보고서 파일을 만들지 못했어요. 잠시 후 다시 시도하고, 계속되면 관리자에게 알려 주세요.")

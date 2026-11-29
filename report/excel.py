@@ -4,7 +4,7 @@
     = ① PM의 보고서 양식 예시 v3 (docs/01_기획및회의/기획/2026-11-19_보고서양식_예시_v3.xlsx)를 그대로 복사한 것.
     ① PM의 수식·목록·색깔·메모를 그대로 쓰고, 예시 내용만 지운 뒤 우리 결과를 채운다.
 
-채우는 시트: 기본정보, 근로자 청취(지금은 빈 칸, #53), 위험성평가표, 감소대책 실행계획, 판정기준
+채우는 시트: 기본정보, 근로자 청취(1단계 청취 칸, #53), 위험성평가표, 감소대책 실행계획, 판정기준
 그대로 두는 시트: 면담 기록지, 참여 명단 (빈 인쇄용, 앱에서 이름·서명을 받지 않음)
 
 위험성·허용 여부·수정 여부·조치 기한은 엑셀 수식이 계산한다 (엑셀에서 목록을 바꾸면 바로 바뀌게).
@@ -23,6 +23,7 @@ from openpyxl.comments import Comment
 from openpyxl.formatting.rule import CellIsRule
 from openpyxl.styles import Font, PatternFill
 
+from ai import interview as IV
 from ai import judgment as J
 from ai.common import PROJECT_ROOT
 
@@ -92,7 +93,7 @@ def _fill_table(ws, first_row: int, last_example_row: int, rows: list[list]) -> 
 
 # ---------------- 시트별 채우기 ----------------
 
-def _basic_info(ws, site: dict | None, rows: list[dict], today: date) -> None:
+def _basic_info(ws, site: dict | None, rows: list[dict], today: date, interviews: list | None = None) -> None:
     site = site or {}
     tasks = list(dict.fromkeys([r["작업"] for r in rows if r.get("작업")]))  # 순서 지키고 중복 빼기
     ws["B4"] = ""  # 사업장명: 앱이 받지 않음 (출력 후 손으로)
@@ -103,7 +104,8 @@ def _basic_info(ws, site: dict | None, rows: list[dict], today: date) -> None:
     # 평가 대상 작업 = 1단계 주요 작업 + 5단계 작업 이름 (같은 이름은 한 번, #59)
     all_tasks = list(dict.fromkeys([t for t in [*site.get("주요작업", []), *tasks] if t]))
     ws["B7"] = ", ".join(all_tasks)
-    ws["B9"] = ""  # 그 밖의 참여 방법 (청취 칸이 생기면 채움)
+    # 그 밖의 참여 방법: 1단계 근로자 청취가 있으면 건수 (#53)
+    ws["B9"] = f"면담 {len(interviews)}건 ('근로자 청취' 시트)" if interviews else ""
     ws["B10"] = ""
     ws["B11"] = ""  # 결과 공유 방법은 사용자가 고름
 
@@ -165,9 +167,23 @@ def _action_plan(ws, rows: list[dict], today: date, cached: dict) -> None:
         cached.update({f"B{n}": "", f"C{n}": "", f"H{n}": "", f"I{n}": ""})
 
 
-def _interview(ws) -> None:
-    """근로자 청취: 아직 앱에 청취 칸이 없어서(#53) 예시 줄만 비운 빈 표로 둔다."""
-    lines = [[None] * 8 for _ in range(3)]
+def _interview(ws, interviews: list | None, rows: list[dict]) -> None:
+    """근로자 청취: 1단계 청취 칸 내용 (#53). 없으면 예시 줄만 비운 빈 표 3줄.
+    '평가표 반영 번호'는 5단계에서 이 기록과 연결된 위험요인 번호 (없으면 빈칸 → 손으로)."""
+    if not interviews:
+        _fill_table(ws, 5, 5, [[None] * 8 for _ in range(3)])
+        return
+    lines = []
+    for r in interviews:
+        try:
+            day = date.fromisoformat(r.get("면담일") or "")
+        except ValueError:
+            day = None
+        lines.append([
+            r.get("기록번호", ""), r.get("직군", ""), day, r.get("경험담", ""),
+            r.get("근로자 의견", ""), r.get("평가자 의견", ""), r.get("아차사고", ""),
+            IV.linked_numbers(rows, r.get("기록번호", "")) or None,
+        ])
     _fill_table(ws, 5, 5, lines)
 
 
@@ -246,7 +262,7 @@ def _finish_file(data: bytes, sheet_names: list[str], cached: dict) -> bytes:
 
 
 def build_report(result: dict, site: dict | None = None, today: date | None = None,
-                 template: Path = TEMPLATE_PATH) -> bytes:
+                 template: Path = TEMPLATE_PATH, interviews: list | None = None) -> bytes:
     """5단계 결과(st.session_state["위험평가"])로 엑셀 보고서 파일 내용(bytes)을 만든다."""
     rows = list(result.get("위험요인", []))[:MAX_ROWS]
     if not rows:
@@ -254,8 +270,8 @@ def build_report(result: dict, site: dict | None = None, today: date | None = No
     today = today or date.today()
     wb = load_workbook(template)
     cached = {"위험성평가표": {}, "감소대책 실행계획": {}, "기본정보": {"D12": ""}}
-    _basic_info(wb["기본정보"], site, rows, today)
-    _interview(wb["근로자 청취"])
+    _basic_info(wb["기본정보"], site, rows, today, interviews)
+    _interview(wb["근로자 청취"], interviews, rows)
     _risk_table(wb["위험성평가표"], rows, cached["위험성평가표"])
     _action_plan(wb["감소대책 실행계획"], rows, today, cached["감소대책 실행계획"])
     _criteria(wb["판정기준"])
