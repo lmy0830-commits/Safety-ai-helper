@@ -431,6 +431,11 @@ st.caption("💡 지금 하고 있는 안전조치도 같이 적어 주세요. �
 
 # (선택) 사진 올리기 + 안내 문구
 st.warning("얼굴이 나오거나 회사 내부 정보가 담긴 사진은 올리지 마세요.")
+# 올리기 칸의 글자(Drag and drop, Browse files, 200MB)는 Streamlit이 영어로만 보여줘서 한국어로 먼저 알려 준다 (#23)
+st.caption(
+    "📷 아래 칸의 **Browse files**(파일 고르기)를 누르거나 사진을 끌어다 놓으세요. "
+    f"jpg·png 사진 최대 {MAX_PHOTOS}장, 한 장에 200MB까지예요. 휴대폰은 누르면 바로 찍을 수 있어요."
+)
 uploaded = st.file_uploader(
     f"작업장 사진 (선택, 최대 {MAX_PHOTOS}장)",
     type=["jpg", "jpeg", "png"],

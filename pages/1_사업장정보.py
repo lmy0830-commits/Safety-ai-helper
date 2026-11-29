@@ -5,9 +5,6 @@
     {"업종": "건설업", "근로자수": 10, "주요작업": ["비계 위 외벽 보수", "자재 운반"]}
 """
 
-import copy
-
-import pandas as pd
 import streamlit as st
 
 from ai import interview as IV
@@ -83,34 +80,44 @@ st.caption(
     "서명은 종이 면담 기록지에만 받아요."
 )
 st.warning("이름·병명·치료 내용은 입력하지 마세요.", icon="⚠️")
-# 다른 단계에 갔다 오면 표 칸이 처음으로 돌아가서, 그때만 저장해 둔 값으로 다시 채운다
-if "청취_편집" not in st.session_state:
-    st.session_state["청취_기준"] = copy.deepcopy(st.session_state.get("청취", []))
-base = st.session_state["청취_기준"]
-frame = pd.DataFrame(base, columns=IV.FIELDS)
-frame["면담일"] = pd.to_datetime(frame["면담일"], errors="coerce").dt.date
-edited = st.data_editor(
-    frame,
-    key="청취_편집",
-    num_rows="dynamic",
-    hide_index=True,
-    width="stretch",
-    column_config={
-        "기록번호": st.column_config.TextColumn("기록번호", help="비우면 청취-01처럼 자동으로 붙어요"),
-        "직군": st.column_config.TextColumn("직군", help="예: 하역 담당 (이름 대신)"),
-        "면담일": st.column_config.DateColumn("면담일", format="YYYY-MM-DD"),
-        "경험담": st.column_config.TextColumn("경험담", help="언제·어디서·무엇을·어떻게·왜", width="large"),
-        "근로자 의견": st.column_config.TextColumn("근로자 의견"),
-        "평가자 의견": st.column_config.TextColumn("평가자 의견"),
-        "아차사고": st.column_config.SelectboxColumn("아차사고", options=[IV.YES, IV.NO], default=IV.NO),
-    },
-)
-st.session_state["청취"] = IV.clean(edited.to_dict("records"))
-if st.session_state["청취"]:
-    near = sum(1 for r in st.session_state["청취"] if r["아차사고"] == IV.YES)
-    st.caption(f"청취 {len(st.session_state['청취'])}건 저장됨 (아차사고 {near}건). 표 아래 + 를 눌러 더 넣을 수 있어요.")
+records = st.session_state.setdefault("청취", [])
+
+# 하나씩 적고 "청취 추가"를 누르면 아래 목록에 쌓인다 (표 칸 편집은 휴대폰·처음 쓰는 사람에게 어려워서 입력 칸으로)
+with st.form("청취_입력", clear_on_submit=True, border=True):
+    left, right = st.columns(2)
+    job = left.text_input("직군", placeholder="예: 하역 담당 (이름 대신)")
+    day = right.date_input("면담일", value=None, format="YYYY-MM-DD")
+    story = st.text_area("경험담", placeholder="언제·어디서·무엇을·어떻게·왜 (예: 하역장 입구에서 지게차가 갑자기 후진해 부딪힐 뻔함)")
+    worker_note = st.text_input("근로자 의견", placeholder="예: 보행 통로를 따로 표시해 주면 좋겠음")
+    rater_note = st.text_input("평가자 의견", placeholder="예: 통로 분리와 유도자 배치 검토")
+    near_miss = st.radio("다칠 뻔한 일(아차사고)인가요?", [IV.YES, IV.NO], index=1, horizontal=True)
+    added = st.form_submit_button("+ 청취 추가", width="stretch")
+if added:
+    new_record = {"기록번호": "", "직군": job, "면담일": day, "경험담": story,
+                  "근로자 의견": worker_note, "평가자 의견": rater_note, "아차사고": near_miss}
+    cleaned = IV.clean([*records, new_record])
+    if len(cleaned) == len(records):
+        st.warning("직군, 경험담, 의견 중 하나 이상 적어 주세요.")
+    else:
+        st.session_state["청취"] = records = cleaned
+
+for i, r in enumerate(records):
+    with st.container(border=True):
+        text_col, button_col = st.columns([5, 1])
+        mark = " · ⚠️ 아차사고" if r["아차사고"] == IV.YES else ""
+        text_col.markdown(f"**{r['기록번호']}** · {r['직군'] or '직군 없음'} · {r['면담일'] or '면담일 없음'}{mark}")
+        details = [f"경험담: {r['경험담']}" if r["경험담"] else "",
+                   f"근로자 의견: {r['근로자 의견']}" if r["근로자 의견"] else "",
+                   f"평가자 의견: {r['평가자 의견']}" if r["평가자 의견"] else ""]
+        text_col.caption("  \n".join(d for d in details if d))
+        if button_col.button("지우기", key=f"청취_지우기_{r['기록번호']}"):
+            st.session_state["청취"] = [x for x in records if x["기록번호"] != r["기록번호"]]
+            st.rerun()
+if records:
+    near = sum(1 for r in records if r["아차사고"] == IV.YES)
+    st.caption(f"청취 {len(records)}건 (아차사고 {near}건). 다른 단계에 갔다 와도 남아 있어요.")
 else:
-    st.caption("표 아래 + 를 눌러 면담 기록을 넣어요. 없으면 비워 두세요.")
+    st.caption("면담 기록이 없으면 비워 두고 넘어가도 돼요.")
 
 # ---------------- 저장하고 다음으로 ----------------
 st.divider()
