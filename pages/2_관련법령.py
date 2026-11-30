@@ -8,7 +8,7 @@
 import streamlit as st
 
 from ai.common import logger
-from ai.laws import article_label, duty_notice, laws_for, load_laws
+from ai.laws import needs_other_laws, unmatched_tasks, article_label, duty_notice, laws_for, load_laws
 
 st.set_page_config(page_title="2단계 관련 법령", layout="centered")
 st.title("2 / 6 · 관련 법령")
@@ -59,6 +59,21 @@ def law_table(rows: list[dict], with_task: bool):
 
 rows = laws_for(site["업종"], site["주요작업"], data)
 st.subheader("업종별 관련 조항")
+# 목록에 없는 작업은 맞는 조항이 없다고 먼저 알린다 (#93)
+missing = unmatched_tasks(site["업종"], site["주요작업"], data) if rows else []
+if missing:
+    st.info(
+        f"입력한 작업 중 **{', '.join(missing)}**에 맞는 조항은 아직 목록에 없어요. "
+        "지금은 건설업·제조업·시설관리(조경)의 대표 작업 조항만 들어 있어요. "
+        "[국가법령정보센터](https://www.law.go.kr)에서 작업 이름으로 검색해 확인해 주세요.",
+        icon="ℹ️",
+    )
+if needs_other_laws(site["주요작업"]):
+    st.warning(
+        "위험물·화약류·고압가스·화학물질을 다루는 작업은 산업안전보건 법령 말고도 "
+        "「위험물안전관리법」, 「총포·도검·화약류 등의 안전관리에 관한 법률」, 「고압가스 안전관리법」, "
+        "「화학물질관리법」 같은 법령을 따로 확인해야 해요. 이 앱은 산업안전보건 법령만 다뤄요."
+    )
 if rows:
     if any(r["관련"] for r in rows):
         st.caption("⭐ 표시는 입력한 주요 작업과 낱말이 겹치는 조항이에요.")

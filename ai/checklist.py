@@ -19,7 +19,7 @@ from ai.common import MODEL_NAME, PROJECT_ROOT, FriendlyError, call_ai_json, log
 from ai.laws import basis_candidates, candidates_text, pick_basis
 
 # AI 지시문 파일 (고칠 때는 새 버전 파일을 만들고 이 이름을 바꾼다)
-PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / "체크리스트_v2.md"
+PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / "체크리스트_v3.md"  # v3: 작업 물질의 고유 위험 먼저 (#93)
 # PM 설정 파일 (읽기만 한다)
 SETTINGS_PATH = PROJECT_ROOT / "설정" / "재해유형.json"
 
@@ -100,7 +100,7 @@ def build_request_text(
         f"- 업종: {industry}\n"
         f"- 근로자 수: {worker_count}명\n"
         f"- 주요 작업:\n{task_lines}\n\n"
-        f"[중점 재해유형] ({industry}에서 자주 나오는 유형)\n" + "\n".join(focus_lines) + "\n\n"
+        f"[참고 재해유형] ({industry}에서 자주 나오는 유형. 주요 작업에 다른 위험이 있으면 그것이 먼저)\n" + "\n".join(focus_lines) + "\n\n"
         "[근거 후보] (번호. [업종/공통] 조항 - 확인할 것)\n" + candidates_text(candidates)
     )
 
