@@ -127,7 +127,7 @@ if checklist is not None:  # 빈 목록([])은 편집에서 항목을 다 지운
     filled = sum(1 for row in checklist if row.get("근거"))
     st.caption(
         f"항목 {len(checklist)}개 · 근거가 붙은 항목 {filled}개. "
-        "근거는 2단계 법령 표에 있는 조항에서만 골라요. 맞는 조항이 없으면 \"-\"로 보여요."
+        "근거는 2단계 법령 표에 있는 조항에서만 골라요. 맞는 조항이 없으면 \"없음\"으로 보여요."
     )
     # 항목 편집 (③ 화면): 스위치를 켜면 표 대신 고치기·지우기·추가 화면이 나온다
     if st.toggle("항목 편집하기", help="켜면 항목을 고치거나 지우고, 회사에서 쓰는 항목을 더 넣을 수 있어요."):
@@ -137,7 +137,7 @@ if checklist is not None:  # 빈 목록([])은 편집에서 항목을 다 지운
         st.session_state.pop("편집_지운항목", None)
         if checklist:
             st.table(
-                [{"번호": row["번호"], "항목": row["항목"], "근거": row.get("근거") or "-"} for row in checklist],
+                [{"번호": row["번호"], "항목": row["항목"], "근거": row.get("근거") or "없음"} for row in checklist],  # "-"는 표에서 점(•)으로 보여서 "없음"
                 hide_index=True,
             )
         else:
