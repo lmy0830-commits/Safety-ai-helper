@@ -28,14 +28,27 @@ def article_label(row: dict) -> str:
     return f"{row['법령']} {row['조항']}{title}"
 
 
+# 어느 작업에나 붙는 일반 낱말: 이것만 겹쳐서는 '관련'으로 보지 않는다 (#93: "화약류 운반"이 "지게차 하역·운반"에 붙던 문제)
+GENERIC_WORDS = {
+    "운반", "작업", "관리", "사용", "이동", "설치", "보관", "취급", "저장", "업무", "담당", "처리", "준비", "현장",
+}
+# 산업안전보건 법령 말고 다른 법도 따로 확인해야 하는 물질 (2단계 안내 한 줄)
+OTHER_LAW_WORDS = ("위험물", "화약", "폭약", "폭발물", "고압가스", "가스", "화학물질", "유해화학", "인화성")
+
+
 def _keywords(main_tasks: list[str]) -> set[str]:
-    """주요 작업에서 두 글자 이상 낱말만 뽑는다 (예: '지게차 하역' → 지게차, 하역)"""
+    """주요 작업에서 두 글자 이상 낱말만 뽑고, 일반 낱말(운반, 작업 등)은 뺀다 (예: '지게차 하역' → 지게차)"""
     words = set()
     for task in main_tasks:
         for w in re.split(r"[\s,·/()]+", str(task)):
-            if len(w) >= 2:
+            if len(w) >= 2 and w not in GENERIC_WORDS:
                 words.add(w)
     return words
+
+
+def _related(row: dict, words: set[str]) -> bool:
+    text = f"{row.get('주요작업', '')} {row.get('사진판단포인트', '')}"
+    return any(w in text for w in words)
 
 
 def laws_for(industry: str, main_tasks: list[str], data: dict | None = None) -> list[dict]:
@@ -43,13 +56,21 @@ def laws_for(industry: str, main_tasks: list[str], data: dict | None = None) -> 
     data = data or load_laws()
     rows = data["업종별"].get(industry, [])
     words = _keywords(main_tasks)
-    result = []
-    for row in rows:
-        text = f"{row.get('주요작업', '')} {row.get('사진판단포인트', '')}"
-        related = any(w in text for w in words)
-        result.append({**row, "관련": related})
+    result = [{**row, "관련": _related(row, words)} for row in rows]
     result.sort(key=lambda r: not r["관련"])  # 관련 있는 줄을 위로 (나머지 순서는 그대로)
     return result
+
+
+def unmatched_tasks(industry: str, main_tasks: list[str], data: dict | None = None) -> list[str]:
+    """업종 목록에서 맞는 조항을 하나도 못 찾은 주요 작업 (#93: 목록에 없는 작업 안내용)"""
+    data = data or load_laws()
+    rows = data["업종별"].get(industry, [])
+    return [t for t in main_tasks if not any(_related(r, _keywords([t])) for r in rows)]
+
+
+def needs_other_laws(main_tasks: list[str]) -> bool:
+    """위험물·화약류·가스·화학물질처럼 다른 법령도 확인해야 하는 작업인지"""
+    return any(w in str(t) for t in main_tasks for w in OTHER_LAW_WORDS)
 
 
 def basis_candidates(industry: str | None, laws: dict | None = None) -> list[dict]:

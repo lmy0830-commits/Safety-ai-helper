@@ -19,7 +19,7 @@ from ai.common import MODEL_NAME, PROJECT_ROOT, FriendlyError, call_ai_json, log
 from ai.laws import basis_candidates, candidates_text, pick_basis
 
 # AI 지시문 파일 (고칠 때는 새 버전 파일을 만들고 이 이름을 바꾼다)
-PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / "체크리스트_v2.md"
+PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / "체크리스트_v3.md"  # v3: 작업 물질의 고유 위험 먼저 (#93)
 # PM 설정 파일 (읽기만 한다)
 SETTINGS_PATH = PROJECT_ROOT / "설정" / "재해유형.json"
 
