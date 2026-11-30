@@ -43,7 +43,7 @@ def run(prompt_name: str, industry: str, workers: int, tasks: list[str], fake: b
         pairs = [(f"(가짜) {tasks[i % len(tasks)]} 질문 {i + 1}", i % 3) for i in range(8)]
     else:
         prompt = C.load_prompt(ROOT / "ai" / "프롬프트" / prompt_name)
-        with mock.patch("ai.limits.check_and_count", return_value=0):  # 앱 사용 횟수 한도는 이 도구에 안 씀
+        with mock.patch("ai.limits.check_and_count", return_value={"me": 0, "total": 0, "minute": 0}):  # 앱 사용 횟수 한도는 이 도구에 안 씀
             pairs = C._ask_ai.__wrapped__(request, prompt, MODEL_NAME)
         time.sleep(WAIT_SECONDS)
     return [(q, pick_basis(candidates, no) or "-") for q, no in pairs]
