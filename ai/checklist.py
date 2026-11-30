@@ -100,7 +100,7 @@ def build_request_text(
         f"- 업종: {industry}\n"
         f"- 근로자 수: {worker_count}명\n"
         f"- 주요 작업:\n{task_lines}\n\n"
-        f"[중점 재해유형] ({industry}에서 자주 나오는 유형)\n" + "\n".join(focus_lines) + "\n\n"
+        f"[참고 재해유형] ({industry}에서 자주 나오는 유형. 주요 작업에 다른 위험이 있으면 그것이 먼저)\n" + "\n".join(focus_lines) + "\n\n"
         "[근거 후보] (번호. [업종/공통] 조항 - 확인할 것)\n" + candidates_text(candidates)
     )
 
