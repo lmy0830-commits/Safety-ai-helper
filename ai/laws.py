@@ -73,9 +73,18 @@ def needs_other_laws(main_tasks: list[str]) -> bool:
     return any(w in str(t) for t in main_tasks for w in OTHER_LAW_WORDS)
 
 
-def basis_candidates(industry: str | None, laws: dict | None = None) -> list[dict]:
-    """근거 후보 = 그 업종의 조항 + 모든 업종 공통 조항. 목록 순서(1부터)가 AI가 고를 번호다.
-    업종을 모르면(None) 모든 업종의 조항을 겹치지 않게 넣는다."""
+OTHER_LAW_NOTE = " (조항은 원문에서 확인)"
+
+
+def other_law_label(name: str) -> str:
+    """'이런 법령도 있어요'의 법을 근거로 쓸 때 이름 (12/1 B안: 조항 번호는 확인하지 않았으니 법 이름까지만)"""
+    return f"{name}{OTHER_LAW_NOTE}"
+
+
+def basis_candidates(industry: str | None, laws: dict | None = None, others: list[dict] | None = None) -> list[dict]:
+    """근거 후보 = 그 업종의 조항 + 모든 업종 공통 조항 (+ 작업에 맞는 다른 법 이름, 12/1 B안).
+    목록 순서(1부터)가 AI가 고를 번호다. 업종을 모르면(None) 모든 업종의 조항을 겹치지 않게 넣는다.
+    others: ai.other_laws.suggest() 결과 [{"이름", "이유"}]. 산업안전보건 조항 뒤에 붙는다."""
     laws = laws or load_laws()
     if industry:
         rows = laws["업종별"].get(industry, [])
@@ -93,6 +102,11 @@ def basis_candidates(industry: str | None, laws: dict | None = None) -> list[dic
         if label not in seen:
             seen.add(label)
             candidates.append({"조항": label, "확인할것": row.get("내용", ""), "구분": "공통"})
+    for law in others or []:
+        label = other_law_label(law["이름"])
+        if label not in seen:
+            seen.add(label)
+            candidates.append({"조항": label, "확인할것": law.get("이유", ""), "구분": "다른 법"})
     return candidates
 
 
