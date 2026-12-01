@@ -51,7 +51,7 @@ RESULT_FIELDS = [
     "구역", "사진번호",  # 12/1: 구역별 이어서 평가하기, 위험이 보이는 사진(1부터, 0은 사진 없음) → 보고서 개선 전 사진
 ]
 # 화면 표에 보여줄 칸과 화면 이름
-DISPLAY_FIELDS = [("번호", "번호"), ("재해유형", "재해유형"), ("내용", "유해·위험요인"),
+DISPLAY_FIELDS = [("번호", "번호"), ("어디서", "어디서"), ("재해유형", "재해유형"), ("내용", "유해·위험요인"),
                   ("판정", "위험성"), ("판단 이유", "판단 이유"), ("개선가이드", "감소대책")]
 
 # ---------------- 재해유형 (PM 설정 파일에서 읽기만 한다) ----------------
@@ -346,6 +346,8 @@ h1, h2, h3, .risk-table { word-break: keep-all; overflow-wrap: anywhere; }
 .risk-table .center { text-align: center; }
 .risk-table .sub { font-size: 0.8rem; opacity: 0.7; margin-top: 0.2rem; white-space: normal; }
 .risk-table .sub.warn { color: #f59e0b; opacity: 1; }
+.risk-table td.where { width: 96px; }
+.risk-table img.thumb { width: 84px; border-radius: 4px; display: block; }
 .judgment-badge {
     display: inline-block;
     padding: 0.1rem 0.6rem;
@@ -379,8 +381,40 @@ h1, h2, h3, .risk-table { word-break: keep-all; overflow-wrap: anywhere; }
 """
 
 
-def render_result_table(rows: list[dict]) -> str:
-    """화면용 칸만 골라 표 HTML을 만든다. AI가 쓴 글은 안전하게 바꿔서 넣는다."""
+@st.cache_data(show_spinner=False, max_entries=200)
+def thumb_src(data: bytes) -> str:
+    """표에 넣을 작은 사진 (data 주소)"""
+    import base64
+
+    img = Image.open(io.BytesIO(data)).convert("RGB")
+    img.thumbnail((180, 180))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=75)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def where_cell(row: dict, photos: list | None) -> str:
+    """이 위험이 어디서 나왔는지: 사진(작은 사진 + 번호) / 근로자 청취 / 작업 상황 글, 그리고 작업·구역 (12/1)"""
+    parts = []
+    number = int(row.get("사진번호") or 0)
+    if photos and 1 <= number <= len(photos):
+        try:
+            parts.append(f"<img class='thumb' src='{thumb_src(photos[number - 1])}' alt='사진 {number}'>")
+        except Exception:  # 사진을 못 읽으면 번호만
+            pass
+        parts.append(f"<div class='sub'>📷 사진 {number}</div>")
+    elif row.get("청취 기록번호"):
+        parts.append(f"<div class='sub'>🗣️ 근로자 청취 {html.escape(row['청취 기록번호'])}</div>")
+    else:
+        parts.append("<div class='sub'>📝 작업 상황 글</div>")
+    if row.get("작업"):
+        parts.append(f"<div class='sub'>{html.escape(row['작업'])}</div>")
+    return "".join(parts)
+
+
+def render_result_table(rows: list[dict], photos: list | None = None) -> str:
+    """화면용 칸만 골라 표 HTML을 만든다. AI가 쓴 글은 안전하게 바꿔서 넣는다.
+    photos: 5단계에 올린 사진들 (어디서 칸에 위험이 보이는 사진을 작게 보여 줌)"""
     header = "".join(f"<th class='nowrap'>{html.escape(label)}</th>" for _, label in DISPLAY_FIELDS)
     body = []
     for row in rows:
@@ -399,11 +433,15 @@ def render_result_table(rows: list[dict]) -> str:
                 cells.append(f"<td class='nowrap center compact' data-label='{label}'>{value}</td>")
             elif field == "번호":
                 cells.append(f"<td class='nowrap center compact' data-label='{label}'>{html.escape(str(row[field]))}</td>")
+            elif field == "어디서":
+                cells.append(f"<td class='where' data-label='{label}'>{where_cell(row, photos)}</td>")
             elif field == "판단 이유":
                 value = html.escape(str(row[field]))
                 if row["판정"] != row.get("AI 원안 위험성") and not row.get("판단 이유 고침"):
                     value += "<div class='sub warn'>※ AI가 쓴 이유예요. 아래 '고친 이유'에 적어 주세요.</div>"
                 value += f"<div class='sub'>안전조치 {html.escape(row['안전조치 상태'])} · 다치면 {html.escape(row['다치면'])}</div>"
+                if row.get("근거"):
+                    value += f"<div class='sub'>근거: {html.escape(row['근거'])}</div>"
                 cells.append(f"<td data-label='{label}'>{value}</td>")
             elif field == "개선가이드":
                 value = html.escape(str(row[field]))
@@ -819,7 +857,7 @@ if original:
 
         with table_area:
             # 약속한 칸 중 화면용 칸만 골라서, 판정에 색을 넣은 표로 보여준다
-            st.html(render_result_table(final_rows))
+            st.html(render_result_table(final_rows, st.session_state.get("위험평가_사진")))
             st.caption(
                 "높음(상)은 허용 불가로 바로 개선, 중간(중)은 허용 불가로 7일 이내 개선, "
                 "낮음(하)은 허용 가능이에요. 위험성은 안전조치 상태와 다치면으로 정해요 (3단계 판단법)."
