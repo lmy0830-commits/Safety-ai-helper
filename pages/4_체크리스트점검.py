@@ -12,10 +12,14 @@
 이 결과는 ② AI가 5단계 판정에 연결한다 (#58).
 """
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import streamlit as st
 
 from ai.examples import load_example
 from pages.checklist_editor import SOURCE_OWN, reset_editor_state
+from report import checklist_sheet as CS
 
 MAX_MEMO_LENGTH = 200
 RESULTS = ["적합", "부적합", "해당없음"]  # 기능설계메모 v2 약속: 결과는 이 셋 중 하나
@@ -100,6 +104,27 @@ for row in checklist:
 done = sum(1 for row in checklist if row.get("결과") in RESULTS)
 bad = sum(1 for row in checklist if row.get("결과") == "부적합")
 summary_area.caption(f"확인한 항목 {done} / {len(checklist)}개 · 부적합 {bad}개")
+
+# 점검표 내려받기 (12/1 결정 B): 지금까지 고른 결과를 넣은 것과, 인쇄용 빈 점검표
+site = st.session_state.get("사업장")
+today = datetime.now(ZoneInfo("Asia/Seoul")).date()
+left, right = st.columns(2)
+left.download_button(
+    "점검 결과 내려받기 (엑셀)",
+    data=CS.build_checklist_file(checklist, site, today, blank=False),
+    file_name=f"점검결과_{today.isoformat()}.xlsx",
+    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    width="stretch",
+    help="지금까지 고른 적합·부적합과 메모가 들어가요. 6단계 보고서에도 같은 시트가 들어가요.",
+)
+right.download_button(
+    "🖨️ 빈 점검표 내려받기 (인쇄용)",
+    data=CS.build_checklist_file(checklist, site, blank=True),
+    file_name="점검표_빈칸.xlsx",
+    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    width="stretch",
+    help="인쇄해서 현장에서 표시한 뒤, 이 화면에서 결과를 골라 넣으면 돼요.",
+)
 
 st.divider()
 if done == len(checklist):

@@ -46,6 +46,7 @@ with st.expander("보고서에 들어가는 것"):
     st.markdown(
         "- **기본정보**: 업종, 근로자 수, 평가일, 평가 대상 작업. 사업장명·평가 구분·서명은 출력 후 적어요.\n"
         "- **근로자 청취**: 지금은 빈 표예요. 면담 기록을 옮겨 적어요.\n"
+        "- **점검 체크리스트**: 3·4단계 점검 항목과 고른 결과·메모 (체크리스트를 만들었을 때만).\n"
         "- **위험성평가표**: 5단계 결과. 안전조치 상태·다치면을 엑셀에서 바꿔도 위험성이 다시 계산돼요.\n"
         "- **감소대책 실행계획**: 높음(상)·중간(중)만. 조치 기한은 평가일로 자동 계산 (상 = 당일, 중 = 7일 뒤).\n"
         "- **판정기준**: 앱이 쓴 3단계 판단법 표.\n"
@@ -60,7 +61,9 @@ st.warning(
 
 today = datetime.now(ZoneInfo("Asia/Seoul")).date()
 try:
-    data = build_report(result, site, today, interviews=st.session_state.get("청취"))
+    data = build_report(
+        result, site, today, interviews=st.session_state.get("청취"), checklist=st.session_state.get("체크리스트")
+    )
 except Exception as e:  # 원인은 서버 기록에만, 화면에는 쉬운 안내
     logger.error(f"엑셀 보고서 만들기 실패 | 오류종류={type(e).__name__} | message={e}")
     st.info("보고서 파일을 만들지 못했어요. 잠시 후 다시 시도하고, 계속되면 관리자에게 알려 주세요.")
