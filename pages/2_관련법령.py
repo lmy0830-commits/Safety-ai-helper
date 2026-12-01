@@ -2,14 +2,16 @@
 
 1단계에서 저장한 st.session_state["사업장"]의 업종·주요 작업으로
 설정/법령.json(① PM 법령 표)에서 관련 조항을 보여준다. AI는 쓰지 않는다.
-법제처 Open API로 조문 본문을 불러오는 것은 4주차에 붙인다.
+화면 순서 (12/1): ① 산업안전보건법(위험성평가의 기본 법, 앱의 근거) → ② 이런 법령도 있어요(작업에 따라 함께 볼 법,
+ai/other_laws.py) → ③ 다른 법령 찾아보기(법제처 Open API 검색)
 """
 
 import streamlit as st
 
 from ai.common import logger
 from ai import law_api
-from ai.laws import _keywords, needs_other_laws, unmatched_tasks, article_label, duty_notice, laws_for, load_laws
+from ai import other_laws as OL
+from ai.laws import _keywords, unmatched_tasks, article_label, duty_notice, laws_for, load_laws
 
 st.set_page_config(page_title="2단계 관련 법령", layout="centered")
 st.title("2 / 6 · 관련 법령")
@@ -33,9 +35,18 @@ except (OSError, ValueError, KeyError, TypeError) as e:
 # 근로자 수에 따른 위험성평가 의무·과태료 안내 (#52)
 st.info("\n\n".join(duty_notice(site.get("근로자수"), site.get("업종"))), icon="📌")
 
-st.write(f"**{site['업종']}**에서 주요 작업과 관련해 지켜야 할 산업안전보건 법령이에요.")
 st.caption(f"입력한 주요 작업: {', '.join(site['주요작업'])}")
 st.page_link("pages/1_사업장정보.py", label="사업장 정보 고치기", icon="✏️")
+
+# 왜 산업안전보건법이 먼저 나오는지 (12/1)
+with st.container(border=True):
+    st.markdown("**📘 왜 산업안전보건법이 먼저 나오나요?**")
+    st.markdown(
+        "위험성평가는 **「산업안전보건법」 제36조**에 따라 사업주가 해야 하는 일이에요. "
+        "그래서 이 앱의 체크리스트와 위험성 판정 근거는 **산업안전보건법과 그 아래 규칙**"
+        "(산업안전보건기준에 관한 규칙 등)에서 가져와요.  \n"
+        "작업에 따라 함께 지켜야 하는 다른 법은 아래 **② 이런 법령도 있어요**에서 알려 드려요 (근거 칸에는 법 이름까지만)."
+    )
 
 
 def law_table(rows: list[dict], with_task: bool):
@@ -59,23 +70,18 @@ def law_table(rows: list[dict], with_task: bool):
 
 
 rows = laws_for(site["업종"], site["주요작업"], data)
-st.subheader("업종별 관련 조항")
+st.subheader("① 산업안전보건법 · 위험성평가의 기본 법")
+st.caption(f"{site['업종']}에서 주요 작업과 관련해 지켜야 할 산업안전보건 법령 조항이에요. 3단계 체크리스트와 5단계 판정의 근거가 돼요.")
 # 목록에 없는 작업은 맞는 조항이 없다고 먼저 알린다 (#93)
 missing = unmatched_tasks(site["업종"], site["주요작업"], data) if rows else []
 if missing:
     st.info(
         f"입력한 작업 중 **{', '.join(missing)}**에 맞는 조항은 아직 목록에 없어요. "
         "지금은 건설업·제조업·시설관리(조경)의 대표 작업 조항만 들어 있어요. "
-        + ("아래 **🔎 다른 법령 찾아보기**에서 검색해 보세요."
+        + ("아래 **③ 🔎 다른 법령 찾아보기**에서 검색해 보세요."
            if law_api.has_key()
            else "[국가법령정보센터](https://www.law.go.kr)에서 작업 이름으로 검색해 확인해 주세요."),
         icon="ℹ️",
-    )
-if needs_other_laws(site["주요작업"]):
-    st.warning(
-        "위험물·화약류·고압가스·화학물질을 다루는 작업은 산업안전보건 법령 말고도 "
-        "「위험물안전관리법」, 「총포·도검·화약류 등의 안전관리에 관한 법률」, 「고압가스 안전관리법」, "
-        "「화학물질관리법」 같은 법령을 따로 확인해야 해요. 이 앱은 산업안전보건 법령만 다뤄요."
     )
 if rows:
     if any(r["관련"] for r in rows):
@@ -84,14 +90,40 @@ if rows:
 else:
     st.info(f"'{site['업종']}'의 법령 자료는 아직 준비 중이에요. 아래 공통 법령을 참고해 주세요.")
 
-# ---------------- 다른 법령 찾아보기 (법제처 Open API, 12/1) ----------------
+with st.expander("모든 업종에 공통으로 해당하는 산업안전보건 법령", expanded=not rows):
+    law_table(data["공통"], with_task=False)
+
+
+# ---------------- ② 이런 법령도 있어요 (12/1) ----------------
 @st.cache_data(ttl=60 * 60 * 24, show_spinner=False)
 def cached_search(query: str, by_text: bool) -> dict:
     return law_api.search_laws(query, by_text=by_text)
 
 
+st.subheader("② 이런 법령도 있어요")
+others = OL.suggest(site)
+if others:
+    st.caption(
+        "1단계에서 고르고 적은 작업을 보고, 산업안전보건법 말고도 함께 확인하면 좋은 법을 골랐어요. "
+        "3단계 체크리스트와 5단계 위험성평가표의 근거 칸에는 이 법들이 **법 이름까지만** 들어가요 "
+        "(조항 번호는 원문에서 확인). 우리 사업장에 해당하는지 원문을 보고 확인해 주세요."
+    )
+    search = (lambda q: cached_search(q, False)) if law_api.has_key() else None
+    with st.spinner("법령을 확인하는 중이에요…"):
+        others = OL.resolve(others, search)
+    for law in others:
+        detail = " · ".join(x for x in (law["소관부처"], f"시행 {law['시행일자']}" if law["시행일자"] else "") if x)
+        st.markdown(
+            f"- **[{law['이름']}]({law['링크']})** — {law['이유']}  \n"
+            f"  <small>'{law['낱말']}' 때문에 알려 드려요" + (f" · {detail}" if detail else "") + "</small>",
+            unsafe_allow_html=True,
+        )
+else:
+    st.caption("입력한 작업으로는 따로 알려 드릴 법이 없어요. 필요하면 아래에서 직접 찾아보세요.")
+
+# ---------------- ③ 다른 법령 찾아보기 (법제처 Open API, 12/1) ----------------
 if law_api.has_key():
-    st.subheader("🔎 다른 법령 찾아보기")
+    st.subheader("③ 🔎 다른 법령 찾아보기")
     st.caption(
         "위 표에 없는 작업이면 낱말로 법령을 찾아보세요. 국가법령정보센터의 현행 법령 전체에서 찾아요. "
         "예: 연구실, 화약, 위험물, 가스, 식품"
@@ -119,9 +151,6 @@ if law_api.has_key():
                     st.markdown(f"- [{law['이름']}]({law['링크']})" + (f"  \n  <small>{detail}</small>" if detail else ""),
                                 unsafe_allow_html=True)
                 st.caption("검색 결과는 참고용이에요. 우리 작업에 해당하는지는 원문을 보고 확인해 주세요.")
-
-with st.expander("모든 업종에 공통으로 해당하는 법령", expanded=not rows):
-    law_table(data["공통"], with_task=False)
 
 st.caption(
     f"법령 자료 확인일: {data.get('법령확인일', '-')} · 최신 조문은 원문 링크에서 꼭 확인해 주세요."
