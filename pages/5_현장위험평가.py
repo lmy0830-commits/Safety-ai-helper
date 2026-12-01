@@ -30,6 +30,7 @@ from ai.limits import remaining_for_me
 from ai import field_check as FC
 from ai import interview as IV
 from ai import zones as ZN
+from ai import other_laws as OL
 from pages.rerun_confirm import confirm_rerun
 
 # AI 지시문 파일 (이슈 #15: ai/프롬프트/에 저장)
@@ -548,7 +549,7 @@ def evaluate(existing: dict | None) -> None:
     rows = [dict(r) for r in existing["위험요인"]] if existing else []
     names = [n for n in [(existing or {}).get("사진파일")] if n]
     added = skipped = done = 0
-    candidates = basis_candidates(site.get("업종") if site else None)
+    candidates = basis_candidates(site.get("업종") if site else None, others=OL.suggest(site))  # 12/1 B안
     groups = ZN.batches(list(range(len(images))))
     for n, group in enumerate(groups, start=1):
         batch = tuple(images[i] for i in group)

@@ -142,7 +142,7 @@ def _ask_ai(request_text: str, system_instruction: str, model_name: str) -> list
     return unique[:MAX_ITEMS]
 
 
-def generate_checklist(industry: str, worker_count: int, main_tasks: list[str]) -> list[dict]:
+def generate_checklist(industry: str, worker_count: int, main_tasks: list[str], others: list[dict] | None = None) -> list[dict]:
     """사업장 정보(업종, 근로자 수, 주요 작업)로 점검 체크리스트를 만든다.
 
     industry: 업종 (설정/재해유형.json의 "업종별_자주나오는유형"에 있는 이름)
@@ -162,7 +162,7 @@ def generate_checklist(industry: str, worker_count: int, main_tasks: list[str]) 
     if not tasks:
         raise FriendlyError("주요 작업을 하나 이상 적어 주세요.")
 
-    candidates = basis_candidates(industry)
+    candidates = basis_candidates(industry, others=others)  # others: 작업에 맞는 다른 법 (12/1 B안)
     pairs = _ask_ai(
         build_request_text(industry, worker_count, tasks, settings, candidates),
         load_prompt(),
