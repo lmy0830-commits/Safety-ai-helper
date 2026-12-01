@@ -428,49 +428,6 @@ st.progress(5 / 6)
 # 이 단계에서 하는 일 (모든 단계 같은 자리: 제목·진행 막대 바로 아래 한 줄, 11/22 결정)
 st.write("사진이나 글로 현장의 위험을 찾아 높음(상)·중간(중)·낮음(하)으로 판정하고 대책을 정해요. 판정이 현장과 다르면 직접 고칠 수 있어요.")
 
-# (필수) 작업 상황 입력칸
-work_description = st.text_area(
-    "작업 상황 (필수)",
-    placeholder=(
-        "예: 지게차로 원료 포대를 하역하고, 컨베이어에서 포장 작업을 합니다. "
-        "후방 경보음은 있지만 보행 통로 표시는 없고, 컨베이어 덮개는 설치되어 있습니다."
-    ),
-    help="지금 하고 있는 안전조치(덮개, 난간, 유도자, 보호구 등)도 같이 적어 주세요. "
-    "확인할 수 없는 안전조치는 '없음'으로 보고 판정해서, 적지 않으면 위험성이 높게 나와요.",
-)
-
-st.caption("💡 지금 하고 있는 안전조치도 같이 적어 주세요. 확인되지 않는 안전조치는 '없음'으로 보고 판정해요.")
-
-# (선택) 사진 올리기 + 안내 문구
-st.warning("얼굴이 나오거나 회사 내부 정보가 담긴 사진은 올리지 마세요.")
-# 올리기 칸의 글자(Drag and drop, Browse files, 200MB)는 Streamlit이 영어로만 보여줘서 한국어로 먼저 알려 준다 (#23)
-st.caption(
-    "📷 아래 칸의 **Browse files**(파일 고르기)를 누르거나 사진을 끌어다 놓으세요. "
-    f"jpg·png 사진 최대 {MAX_UPLOAD}장, 한 장에 200MB까지예요. 휴대폰은 누르면 바로 찍을 수 있어요."
-)
-uploaded = st.file_uploader(
-    f"작업장 사진 (선택, 최대 {MAX_UPLOAD}장)",
-    type=["jpg", "jpeg", "png"],
-    accept_multiple_files=True,
-    help="휴대폰에서는 누르면 '사진 찍기'를 골라 바로 찍어 올릴 수 있어요. 같은 현장을 여러 방향에서 찍으면 더 정확해요.",
-)
-photos = list(uploaded or [])
-if len(photos) > MAX_UPLOAD:
-    st.warning(f"사진은 {MAX_UPLOAD}장까지만 봐요. 앞의 {MAX_UPLOAD}장만 쓸게요.")
-    photos = photos[:MAX_UPLOAD]
-if len(photos) > MAX_PHOTOS:
-    st.caption(
-        f"사진이 {len(photos)}장이라 {MAX_PHOTOS}장씩 나눠 AI를 {ZN.calls_needed(len(photos))}번 불러요 "
-        f"(남은 횟수에서 {ZN.calls_needed(len(photos))}번이 빠져요). 결과는 한 표로 모아요."
-    )
-
-# 구역 이름 (선택): 넓은 현장을 구역마다 나눠 찍어 '이어서 평가하기'로 한 표에 모을 때 (12/1 C안)
-zone = st.text_input(
-    "구역 이름 (선택)",
-    placeholder="예: 하역장, 2층 포장실",
-    help="적으면 결과의 작업 이름 앞에 [구역]이 붙어요. 구역마다 사진을 바꿔 '이어서 평가하기'를 누르면 한 표에 모여요.",
-).strip()
-
 if ACCIDENT_CONFIG_ERROR is not None:
     # 재해유형 설정 파일을 읽지 못하면 분석하지 않는다 (원인은 서버 기록에만 남긴다)
     logger.error(f"재해유형 설정 파일 읽기 실패 | 파일={ACCIDENT_TYPES_PATH.name} | 오류종류={type(ACCIDENT_CONFIG_ERROR).__name__} | message={ACCIDENT_CONFIG_ERROR}")
@@ -494,16 +451,99 @@ def base_rows() -> list[dict]:
         return []
     return FC.resolve(original["위험요인"], st.session_state.get("체크리스트"), field_answers())
 
+
+# ---------------- 구역 카드 (12/1: 구역마다 이름·작업 상황·사진, 버튼은 하나) ----------------
+# 구역이 하나면 예전과 같다(카드 하나에 작업 상황과 사진). 결과가 나온 뒤 구역을 더 넣고 같은 버튼을 누르면
+# 새로 넣은 구역만 평가해서 표 뒤에 더한다 (이미 평가한 줄 번호는 그대로 → 현장 확인 답·판정 고친 값 유지)
+
+
+def new_zone() -> dict:
+    n = st.session_state.get("구역_다음번호", 0) + 1
+    st.session_state["구역_다음번호"] = n
+    return {"id": n, "이름": "", "상황": "", "평가함": False, "사진": [], "개수": 0}
+
+
+def zones() -> list[dict]:
+    if not st.session_state.get("구역목록"):
+        st.session_state["구역목록"] = [new_zone()]
+    return st.session_state["구역목록"]
+
+
+st.caption("💡 지금 하고 있는 안전조치도 같이 적어 주세요. 확인되지 않는 안전조치는 '없음'으로 보고 판정해요.")
+st.warning("얼굴이 나오거나 회사 내부 정보가 담긴 사진은 올리지 마세요.")
+# 올리기 칸의 글자(Drag and drop, Browse files, 200MB)는 Streamlit이 영어로만 보여줘서 한국어로 먼저 알려 준다 (#23)
+st.caption(
+    "📷 사진 칸의 **Browse files**(파일 고르기)를 누르거나 사진을 끌어다 놓으세요. "
+    f"jpg·png 사진 구역마다 최대 {MAX_UPLOAD}장, 한 장에 200MB까지예요. 휴대폰은 누르면 바로 찍을 수 있어요. "
+    "넓은 현장은 **+ 구역 추가**로 구역마다 나눠 넣으면 한 표에 모여요."
+)
+
+has_result = bool(st.session_state.get("위험평가_원본"))
+uploads: dict[int, list] = {}  # 구역 id → 이번에 올린 사진 파일들
+zone_list = zones()
+for i, z in enumerate(zone_list, start=1):
+    with st.container(border=True):
+        head, side = st.columns([4, 1], vertical_alignment="center")
+        title = f"**구역 {i}**" + (f" · {z['이름']}" if z["이름"] and z["평가함"] else "")
+        if z["평가함"]:
+            head.markdown(title)
+            side.markdown(":green[✅ 평가함]")
+            st.caption(f"작업 상황: {z['상황'] or '-'} · 사진 {len(z['사진'])}장 · 위험요인 {z['개수']}개")
+            if z["사진"]:
+                st.image(z["사진"], width=80)
+        else:
+            head.markdown(title + (" · :blue[새로 넣음]" if has_result else ""))
+            if len(zone_list) > 1 and side.button("지우기", key=f"구역_지우기_{z['id']}"):
+                st.session_state["구역목록"] = [x for x in zone_list if x["id"] != z["id"]]
+                st.rerun()
+            z["이름"] = st.text_input(
+                "구역 이름 (선택)", value=z["이름"], key=f"구역이름_{z['id']}",
+                placeholder="예: 하역장, 2층 포장실 (구역이 하나면 비워 두세요)",
+                help="적으면 결과의 작업 이름 앞에 [구역]이 붙어 보고서에서도 어느 구역인지 보여요.",
+            ).strip()
+            z["상황"] = st.text_area(
+                "작업 상황 (필수)", value=z["상황"], key=f"구역상황_{z['id']}",
+                placeholder=(
+                    "예: 지게차로 원료 포대를 하역하고, 컨베이어에서 포장 작업을 합니다. "
+                    "후방 경보음은 있지만 보행 통로 표시는 없고, 컨베이어 덮개는 설치되어 있습니다."
+                ),
+                help="지금 하고 있는 안전조치(덮개, 난간, 유도자, 보호구 등)도 같이 적어 주세요. "
+                "확인할 수 없는 안전조치는 '없음'으로 보고 판정해서, 적지 않으면 위험성이 높게 나와요.",
+            )
+            files = list(st.file_uploader(
+                f"사진 (선택, 최대 {MAX_UPLOAD}장)", type=["jpg", "jpeg", "png"], accept_multiple_files=True,
+                key=f"구역사진_{z['id']}",
+                help="휴대폰에서는 누르면 '사진 찍기'를 골라 바로 찍어 올릴 수 있어요. 같은 현장을 여러 방향에서 찍으면 더 정확해요.",
+            ) or [])
+            if len(files) > MAX_UPLOAD:
+                st.warning(f"사진은 {MAX_UPLOAD}장까지만 봐요. 앞의 {MAX_UPLOAD}장만 쓸게요.")
+                files = files[:MAX_UPLOAD]
+            uploads[z["id"]] = files
+if st.button("+ 구역 추가", width="stretch", help="다른 구역(예: 하역장 → 포장실)을 따로 넣어요. 작업 상황과 사진을 구역마다 적어요."):
+    zone_list.append(new_zone())
+    st.rerun()
+
+pending = [z for z in zone_list if not z["평가함"]]
+calls = sum(ZN.calls_needed(len(uploads.get(z["id"], []))) for z in pending if z["상황"].strip() or uploads.get(z["id"]))
+if calls > 1:
+    st.caption(f"AI를 {calls}번 불러요 (사진은 4장씩 나눠 보내요). 남은 횟수에서 {calls}번이 빠져요.")
+
 left_col, right_col = st.columns([3, 2])
-run_ai = left_col.button("AI로 위험성평가 만들기", type="primary", width="stretch")
+run_ai = left_col.button(
+    "AI로 위험성평가 만들기", type="primary", width="stretch",
+    help="결과가 있으면 '새로 넣음' 구역만 평가해서 아래 표에 더해요." if has_result else None,
+)
 run_example = right_col.button(
     "예시로 체험하기",
     width="stretch",
     help="AI를 쓰지 않고, 미리 만든 제조업 예시 결과를 보여줘요. 보고서가 맞게 나오도록 1단계 입력도 예시 사업장으로 바뀌어요.",
 )
-# '이어서 평가하기' 버튼은 결과가 생긴 바로 그 화면에도 보이게, 처리한 뒤에 이 자리에 그린다
-more_area = st.empty()
-run_more = bool(st.session_state.get("이어서_평가")) and bool(st.session_state.get("위험평가_원본"))
+run_reset = False
+if has_result:
+    run_reset = st.button(
+        "새로 시작하기 (지금 결과 지우기)", width="stretch",
+        help="평가한 구역과 결과를 모두 지우고 처음부터 다시 해요.",
+    )
 count_area = st.empty()  # 남은 횟수 안내 자리 (아래에서 채움)
 
 
@@ -521,106 +561,140 @@ def risk_changed() -> bool:
     return shape(base_rows()) != shape(current["위험요인"])
 
 
-# 판정을 고친 게 있으면 다시 만들기 전에 물어본다 (11/28 결정)
+# 결과를 지우는 일(새로 시작하기, 예시로 체험하기)은 결과가 있으면 먼저 물어본다 (11/28 결정)
 choice = confirm_rerun(
-    "5단계", risk_changed(), run_ai, run_example,
-    "위험성평가를 새로 만들면 '현장에서 확인해 주세요' 답과 '판정 고치기'에서 바꾼 판정·고친 이유가 사라져요. 다시 만들까요?",
+    "5단계", has_result, run_reset, run_example,
+    "지금 위험성평가 결과와 '현장에서 확인해 주세요' 답, '판정 고치기'에서 바꾼 값이 모두 사라져요. 계속할까요?",
 )
-run_ai, run_example = choice == "ai", choice == "example"
+run_reset, run_example = choice == "ai", choice == "example"
+
+
+def clear_result() -> None:
+    for key in ("위험평가_원본", "위험평가", "위험평가_사진", "위험평가_예시", "위험평가_기준"):
+        st.session_state.pop(key, None)
+    st.session_state["현장확인_답"] = {}
+    st.session_state["위험평가_고친값"] = {}
+    st.session_state["위험평가_고치기_번호"] = st.session_state.get("위험평가_고치기_번호", 0) + 1
+
+
+if run_reset:
+    clear_result()
+    st.session_state["구역목록"] = [new_zone()]
+    st.rerun()
 
 if run_example:
     example = load_example()
     st.session_state["사업장"] = example["사업장"]  # 보고서의 업종·작업이 예시 결과와 맞게
     st.session_state["청취"] = copy.deepcopy(example["청취"])  # 예시 면담 1건 (#53)
+    clear_result()
     st.session_state["위험평가_원본"] = example["위험평가"]
     st.session_state["위험평가"] = copy.deepcopy(example["위험평가"])
     st.session_state["위험평가_사진"] = None
     st.session_state["위험평가_예시"] = example["작업상황"]
-    st.session_state["위험평가_고치기_번호"] = st.session_state.get("위험평가_고치기_번호", 0) + 1
-    st.session_state["현장확인_답"] = {}
-    st.session_state["위험평가_고친값"] = {}
-    st.session_state.pop("위험평가_기준", None)
+    done = new_zone()
+    done.update({"상황": example["작업상황"], "평가함": True, "개수": len(example["위험평가"]["위험요인"])})
+    st.session_state["구역목록"] = [done]
+    st.rerun()
 
-def evaluate(existing: dict | None) -> None:
-    """사진을 4장씩 나눠 AI를 부르고 결과를 한 표로 모은다. existing이 있으면 그 뒤에 더한다(이어서 평가하기).
-    중간에 오류가 나면 그때까지 찾은 것은 남긴다."""
-    images = [shrink_photo(p.getvalue()) for p in photos]
-    old_photos = list(st.session_state.get("위험평가_사진") or []) if existing else []
-    rows = [dict(r) for r in existing["위험요인"]] if existing else []
-    names = [n for n in [(existing or {}).get("사진파일")] if n]
-    added = skipped = done = 0
-    candidates = basis_candidates(site.get("업종") if site else None, others=OL.suggest(site))  # 12/1 B안
-    groups = ZN.batches(list(range(len(images))))
-    for n, group in enumerate(groups, start=1):
-        batch = tuple(images[i] for i in group)
-        # 근로자 청취는 처음 평가할 때 한 번만 보낸다 (아차사고 줄이 겹치지 않게)
-        interviews = st.session_state.get("청취") if not existing and n == 1 else None
-        try:
-            with st.spinner(f"AI가 위험요인을 찾고 있어요... ({n}/{len(groups)})" if len(groups) > 1 else "AI가 위험요인을 찾고 있어요..."):
-                ai_risks = analyze(
-                    build_request_text(work_description.strip(), site, candidates, len(batch), checklist, interviews),
-                    batch,
-                    MODEL_NAME,
-                    build_system_instruction(ACCIDENT_CONFIG),
-                    build_response_schema(ACCIDENT_CONFIG["names"]),
-                )
-            part = build_result(
-                ai_risks, "사진" if batch else None, ACCIDENT_CONFIG["names"], candidates, checklist, interviews,
-                zone=zone, photo_offset=len(old_photos) + (group[0] if group else 0), photo_count=len(batch),
-            )
-        except Exception as e:  # 어떤 오류든 원인을 기록하고, 화면에는 쉬운 안내를 보여준다
-            st.info(handle_ai_error(e, task="위험평가", has_photo=bool(batch)))
-            if done:
-                st.info(f"사진 묶음 {len(groups)}개 중 {done}개까지 찾은 위험요인은 표에 넣었어요. 나머지는 사진을 다시 골라 '이어서 평가하기'를 눌러 주세요.")
-            break
-        if rows:
-            rows, a, k = ZN.merge(rows, part["위험요인"])
-            added, skipped = added + a, skipped + k
-        else:
-            rows, added = part["위험요인"], len(part["위험요인"])
-        done += 1
-    if not done:
+
+def evaluate_pending() -> None:
+    """'새로 넣음' 구역을 차례로 평가한다. 사진은 4장씩 나눠 AI를 부르고, 결과는 지금 표 뒤에 더한다.
+    중간에 오류가 나면 그때까지 찾은 것은 남기고, 끝내지 못한 구역은 '새로 넣음'으로 둔다."""
+    existing = st.session_state.get("위험평가_원본")
+    todo = [z for z in zones() if not z["평가함"] and (z["상황"].strip() or uploads.get(z["id"]))]
+    if not todo:
+        st.warning(
+            "새로 평가할 구역이 없어요. '+ 구역 추가'로 구역을 넣어 주세요." if existing else "작업 상황을 먼저 적어주세요."
+        )
         return
-    if not existing and done > 1:
-        # 처음 평가를 여러 묶음으로 했으면 전체를 위험한 순서로 다시 줄 세우고 번호를 새로 매긴다
+    no_text = [str(zones().index(z) + 1) for z in todo if not z["상황"].strip()]
+    if no_text:
+        st.warning(f"구역 {', '.join(no_text)}의 작업 상황을 먼저 적어주세요.")
+        return
+    rows = [dict(r) for r in existing["위험요인"]] if existing else []
+    photos_all = list(st.session_state.get("위험평가_사진") or []) if existing else []
+    names = [n for n in [(existing or {}).get("사진파일")] if n]
+    candidates = basis_candidates(site.get("업종") if site else None, others=OL.suggest(site))  # 12/1 B안
+    added = skipped = finished = 0
+    first_call = not existing
+    for z in todo:
+        files = uploads.get(z["id"], [])
+        images = [shrink_photo(f.getvalue()) for f in files]
+        groups = ZN.batches(list(range(len(images))))
+        zone_added, ok, used = 0, True, 0
+        for n, group in enumerate(groups, start=1):
+            batch = tuple(images[i] for i in group)
+            # 근로자 청취는 처음 평가할 때 첫 호출에만 보낸다 (아차사고 줄이 겹치지 않게)
+            interviews = st.session_state.get("청취") if first_call else None
+            label = f"구역 {zones().index(z) + 1}" + (f"({z['이름']})" if z["이름"] else "")
+            try:
+                with st.spinner(f"AI가 {label}의 위험요인을 찾고 있어요..." + (f" ({n}/{len(groups)})" if len(groups) > 1 else "")):
+                    ai_risks = analyze(
+                        build_request_text(z["상황"].strip(), site, candidates, len(batch), checklist, interviews),
+                        batch, MODEL_NAME, build_system_instruction(ACCIDENT_CONFIG),
+                        build_response_schema(ACCIDENT_CONFIG["names"]),
+                    )
+                part = build_result(
+                    ai_risks, "사진" if batch else None, ACCIDENT_CONFIG["names"], candidates, checklist, interviews,
+                    zone=z["이름"], photo_offset=len(photos_all) + used, photo_count=len(batch),
+                )
+            except Exception as e:  # 어떤 오류든 원인을 기록하고, 화면에는 쉬운 안내를 보여준다
+                st.info(handle_ai_error(e, task="위험평가", has_photo=bool(batch)))
+                ok = False
+                break
+            first_call = False
+            used += len(batch)
+            if rows:
+                rows, a, k = ZN.merge(rows, part["위험요인"])
+                zone_added, skipped = zone_added + a, skipped + k
+            else:
+                rows = part["위험요인"]
+                zone_added = len(rows)
+        photos_all += [data for data, _ in images[:used]]
+        names += [f.name for f in files[:used]]
+        added += zone_added
+        if not ok:
+            break
+        z.update({"평가함": True, "사진": [data for data, _ in images], "개수": zone_added})
+        finished += 1
+    if not rows:
+        # 처음 평가에서 위험요인을 하나도 못 찾으면 구역을 다시 고칠 수 있게 되돌린다
+        for z in todo:
+            z["평가함"] = False
+        if finished:
+            st.info("AI가 뚜렷한 위험요인을 찾지 못했어요. 작업 상황을 조금 더 자세히 적거나 사진을 넣어 주세요.")
+        return
+    if not existing:
+        # 처음 평가면 전체를 위험한 순서로 줄 세우고 번호를 새로 매긴다
         rows.sort(key=lambda r: J.LEVELS.index(r["판정"]))
         for number, r in enumerate(rows, start=1):
             r["번호"] = number
-    used = images[: sum(len(g) for g in groups[:done])]
-    names += [p.name for p in photos[: len(used)]]
     result = {"사진파일": ", ".join(names) or None, "위험요인": rows}  # 여러 장이면 이름을 쉼표로 이어 적음
     # 원본(AI 결과)과 고친 결과를 따로 둔다. 6단계 보고서는 "위험평가"를 쓴다.
     st.session_state["위험평가_원본"] = result
     st.session_state["위험평가"] = copy.deepcopy(result)
     st.session_state.pop("위험평가_예시", None)
-    st.session_state["위험평가_사진"] = old_photos + [data for data, _ in used]
+    st.session_state["위험평가_사진"] = photos_all
     st.session_state["위험평가_고치기_번호"] = st.session_state.get("위험평가_고치기_번호", 0) + 1
     st.session_state.pop("위험평가_기준", None)
     if existing:
         # 이어서 평가: 현장 확인 답·판정 고친 값은 번호가 그대로라 남긴다
-        msg = f"위험요인 {added}개를 더했어요." + (f" 이미 있는 것과 같은 {skipped}개는 뺐어요." if skipped else "")
-        st.success(msg)
+        st.session_state["5단계_알림"] = (
+            f"구역 {finished}개를 평가해서 위험요인 {added}개를 더했어요."
+            + (f" 이미 있는 것과 같은 {skipped}개는 뺐어요." if skipped else "")
+        )
     else:
         st.session_state["현장확인_답"] = {}
         st.session_state["위험평가_고친값"] = {}
+    if finished == len(todo):
+        st.rerun()  # 구역 카드를 '평가함'으로 바로 바꿔 보여준다 (오류가 났으면 안내가 보이게 다시 그리지 않음)
 
 
-if run_ai or run_more:
-    if not work_description.strip() and not (run_more and photos):
-        st.warning("작업 상황을 먼저 적어주세요.")
-    elif not has_api_key():
+if run_ai:
+    if not has_api_key():
         st.warning("AI 열쇠(API 키)가 설정되어 있지 않아요. 관리자에게 알려 주세요.")
     else:
-        evaluate(st.session_state.get("위험평가_원본") if run_more else None)
-
-if st.session_state.get("위험평가_원본"):
-    more_area.button(
-        "➕ 이어서 평가하기 (지금 결과에 더하기)",
-        width="stretch",
-        key="이어서_평가",
-        help="지금 표는 그대로 두고, 위에 올린 사진·작업 상황으로 찾은 위험요인을 뒤에 더해요. "
-        "구역마다 사진을 바꿔 누르면 한 표에 모여요. 같은 위험은 한 번만 넣어요.",
-    )
+        evaluate_pending()
 
 # 남은 횟수는 버튼을 처리한 뒤에 적는다 (먼저 적으면 방금 쓴 1번이 빠진 숫자가 보임)
 count_area.caption(
@@ -631,6 +705,8 @@ count_area.caption(
 original = st.session_state.get("위험평가_원본")
 if original:
     st.subheader("위험성평가 결과")
+    if st.session_state.get("5단계_알림"):
+        st.success(st.session_state.pop("5단계_알림"))
     if st.session_state.get("위험평가_예시"):
         st.info(
             "예시 결과예요. AI를 쓰지 않고 미리 만든 가상의 제조업 사업장 결과를 보여줘요. "
