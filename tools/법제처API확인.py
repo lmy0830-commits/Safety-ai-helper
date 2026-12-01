@@ -24,7 +24,7 @@ def main() -> None:
         print("❌ .env에 LAW_API_OC가 없어요. LAW_API_OC=\"법제처 공동활용 아이디\" 한 줄을 넣어 주세요.")
         return
     for by_text in (False, True):
-        how = "법령 내용" if by_text else "법령 이름"
+        how = "법령 내용으" if by_text else "법령 이름으"
         try:
             result = law_api.search_laws("연구실", by_text=by_text, display=10)
         except law_api.LawApiError as e:
