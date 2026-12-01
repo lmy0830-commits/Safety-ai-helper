@@ -2,19 +2,16 @@
 
 여기서 받은 정보는 st.session_state["사업장"]에 담아 다음 단계 화면들이 꺼내 쓴다.
 형식은 기능설계메모 v2의 데이터 약속을 따른다:
-    {"업종": "건설업", "근로자수": 10, "주요작업": ["비계 위 외벽 보수", "자재 운반"]}
+    {"업종": "건설업", "근로자수": 10, "주요작업": ["비계 위 외벽 보수", "자재 운반"],
+     "작업상세": [{"작업", "하는 일", "설비·장비", "물질", "직접"}]}   (12/1 추가, ai/tasks.py)
 """
 
 import streamlit as st
 
 from ai import interview as IV
-from ai.checklist import clean_tasks, list_industries
+from ai import tasks as TK
+from ai.checklist import list_industries
 from ai.common import logger
-
-# 주요 작업 입력칸은 처음에 3개, "작업 추가"로 최대 10개까지 늘린다
-START_TASK_ROWS = 3
-MAX_TASK_ROWS = 10
-EXAMPLES = ["예: 비계 위 외벽 보수", "예: 자재 운반", "작업을 하나 더 적어 주세요"]
 
 st.set_page_config(page_title="1단계 사업장 정보", layout="centered")
 st.title("1 / 6 · 사업장 정보")
@@ -32,12 +29,17 @@ except (OSError, ValueError, KeyError, TypeError, AttributeError) as settings_er
     st.info("업종 목록을 읽지 못했어요. 관리자에게 알려 주세요. (관리자: 설정/재해유형.json을 확인해 주세요)")
     st.stop()
 
-saved_industry = saved.get("업종")
+# 저장 전에 다른 단계에 갔다 와도 고른 업종이 남게 한다 (업종이 바뀌면 작업 버튼 목록도 바뀌므로)
+if st.session_state.get("업종_입력_기준") != saved:
+    st.session_state["업종_입력"] = saved.get("업종")
+    st.session_state["업종_입력_기준"] = saved
+saved_industry = st.session_state.get("업종_입력")
 industry = st.selectbox(
     "업종",
     industries,
     index=industries.index(saved_industry) if saved_industry in industries else 0,
 )
+st.session_state["업종_입력"] = industry
 
 # ---------------- 근로자 수 ----------------
 workers = st.number_input(
@@ -48,29 +50,70 @@ workers = st.number_input(
     step=1,
 )
 
-# ---------------- 주요 작업 ----------------
-st.markdown("**주요 작업**")
-saved_tasks = saved.get("주요작업", [])
-if "task_rows" not in st.session_state:
-    st.session_state.task_rows = max(START_TASK_ROWS, len(saved_tasks))
+# ---------------- 주요 작업: 고르기 + 자세히 적기 (12/1 결정, ② AI·배포) ----------------
+st.markdown("**어떤 작업을 평가할까요?**")
+options = TK.load_options()  # 설정/업종별작업.json (업종별 자주 하는 작업)
+preset = TK.option_names(options, industry)
 
-tasks = []
-for i in range(st.session_state.task_rows):
-    tasks.append(
-        st.text_input(
-            f"주요 작업 {i + 1}",
-            value=saved_tasks[i] if i < len(saved_tasks) else "",
-            placeholder=EXAMPLES[i] if i < len(EXAMPLES) else "작업을 하나 더 적어 주세요",
-            label_visibility="collapsed",
-            key=f"task_{i}",
-        )
+# 다른 단계에 갔다 와도 적던 내용이 남게 따로 담아 둔다.
+# 다른 화면(예시로 체험하기 등)이 사업장 정보를 바꿨으면 그걸 다시 읽는다.
+if st.session_state.get("작업_입력_기준") != saved or "작업_입력" not in st.session_state:
+    st.session_state["작업_입력"] = TK.rows_from_site(saved)
+    st.session_state["작업_입력_기준"] = saved
+    st.session_state["작업버튼_번호"] = st.session_state.get("작업버튼_번호", 0) + 1
+rows = st.session_state["작업_입력"]
+
+if preset:
+    picked = st.pills(
+        f"① {industry}에서 자주 하는 작업 — 눌러서 고르세요 (여러 개 가능)",
+        preset,
+        selection_mode="multi",
+        default=[r[TK.NAME] for r in rows if r[TK.NAME] in preset],
+        key=f"작업버튼_{industry}_{st.session_state['작업버튼_번호']}",
     )
+    rows = TK.merge_selection(rows, picked or [], preset)
+else:
+    st.caption("이 업종은 아직 버튼 목록이 없어요. 아래에 직접 적어 주세요.")
 
-if st.session_state.task_rows < MAX_TASK_ROWS:
-    if st.button("+ 작업 추가"):
-        st.session_state.task_rows += 1
-        st.rerun()
-st.caption("하나 이상 적어야 다음으로 넘어갈 수 있어요.")
+with st.form("작업_직접추가", clear_on_submit=True, border=False):
+    left, right = st.columns([4, 1], vertical_alignment="bottom")
+    typed = left.text_input("목록에 없는 작업 직접 적기", placeholder="예: 원료 혼합기 투입")
+    if right.form_submit_button("+ 추가", width="stretch") and typed.strip():
+        if len(rows) >= TK.MAX_TASKS:
+            st.warning(f"작업은 {TK.MAX_TASKS}개까지 넣을 수 있어요.")
+        else:
+            rows = TK.clean_rows([*rows, TK.new_row(typed, custom=True)])
+
+if rows:
+    st.markdown("② 고른 작업을 자세히 적어 주세요")
+    st.caption("자세히 적을수록 AI가 위험을 더 정확히 찾아요. 이름·회사 내부 문서 번호는 적지 마세요.")
+    for i, row in enumerate(rows):
+        hints = TK.hints_for(options, industry, row[TK.NAME])
+        with st.container(border=True):
+            head, button = st.columns([5, 1], vertical_alignment="center")
+            head.markdown(f"**{row[TK.NAME]}**" + (" · 직접 적음" if row["직접"] else ""))
+            if row["직접"] and button.button("지우기", key=f"작업_지우기_{row[TK.NAME]}"):
+                rows = [r for r in rows if r[TK.NAME] != row[TK.NAME]]
+                st.session_state["작업_입력"] = rows
+                st.rerun()
+            row["하는 일"] = st.text_input(
+                TK.LABELS["하는 일"], value=row["하는 일"], placeholder=hints["하는 일"],
+                key=f"작업_하는일_{row[TK.NAME]}",
+            )
+            a, b = st.columns(2)
+            row["설비·장비"] = a.text_input(
+                TK.LABELS["설비·장비"], value=row["설비·장비"], placeholder=hints["설비·장비"],
+                key=f"작업_설비_{row[TK.NAME]}",
+            )
+            row["물질"] = b.text_input(
+                TK.LABELS["물질"], value=row["물질"], placeholder=hints["물질"],
+                key=f"작업_물질_{row[TK.NAME]}",
+            )
+    empty = TK.missing_detail(rows)
+    if empty:
+        st.warning(f"'{', '.join(empty)}'의 할 일이 비어 있어요. 자세히 적을수록 AI가 위험을 더 정확히 찾아요.", icon="💡")
+st.session_state["작업_입력"] = rows
+st.caption("하나 이상 골라야 다음으로 넘어갈 수 있어요.")
 
 # ---------------- 근로자 청취 (선택, #53 / ② AI·배포가 11/29에 넣음) ----------------
 st.divider()
@@ -122,15 +165,19 @@ else:
 # ---------------- 저장하고 다음으로 ----------------
 st.divider()
 if st.button("다음: 관련 법령 보기", type="primary", width="stretch"):
-    main_tasks = clean_tasks(tasks)  # 빈칸과 중복은 뺀다
-    if not main_tasks:
-        st.warning("주요 작업을 하나 이상 적어 주세요.")
+    detail_rows = TK.clean_rows(st.session_state["작업_입력"])
+    if not detail_rows:
+        st.warning("작업을 하나 이상 골라 주세요.")
     else:
-        st.session_state["사업장"] = {
+        new_site = {
             "업종": industry,
             "근로자수": int(workers),
-            "주요작업": main_tasks,
+            "주요작업": [r[TK.NAME] for r in detail_rows],
+            "작업상세": detail_rows,
         }
+        st.session_state["사업장"] = new_site
+        st.session_state["작업_입력_기준"] = new_site
+        st.session_state["업종_입력_기준"] = new_site
         # 저장하면 바로 2단계 법령 화면으로 넘어간다 (② AI)
         st.switch_page("pages/2_관련법령.py")
 

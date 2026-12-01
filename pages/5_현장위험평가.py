@@ -22,6 +22,7 @@ from ai.common import (
     logger,
 )
 # 판정 기준(3단계 판단법)과 근거 후보(설정/법령.json)
+from ai import tasks as TK
 from ai import judgment as J
 from ai.laws import basis_candidates, candidates_text, pick_basis
 from ai.examples import load_example
@@ -127,7 +128,7 @@ def build_request_text(
     else:
         parts.append(f"[작업 상황]\n{work_text}")
     if site:
-        tasks = ", ".join(site.get("주요작업", []))
+        tasks = "\n".join(f"- {t}" for t in TK.task_lines(site))  # 1단계에서 자세히 적은 내용까지 (12/1)
         parts.append(f"[사업장 정보]\n- 업종: {site.get('업종', '')}\n[주요 작업]\n{tasks}")
     if interviews:
         parts.append("[근로자 청취] (기록번호 (직군) [아차사고] 내용)\n" + IV.for_ai(interviews))
