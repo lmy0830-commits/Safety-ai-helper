@@ -8,7 +8,8 @@
 import streamlit as st
 
 from ai.common import logger
-from ai.laws import needs_other_laws, unmatched_tasks, article_label, duty_notice, laws_for, load_laws
+from ai import law_api
+from ai.laws import _keywords, needs_other_laws, unmatched_tasks, article_label, duty_notice, laws_for, load_laws
 
 st.set_page_config(page_title="2단계 관련 법령", layout="centered")
 st.title("2 / 6 · 관련 법령")
@@ -65,7 +66,9 @@ if missing:
     st.info(
         f"입력한 작업 중 **{', '.join(missing)}**에 맞는 조항은 아직 목록에 없어요. "
         "지금은 건설업·제조업·시설관리(조경)의 대표 작업 조항만 들어 있어요. "
-        "[국가법령정보센터](https://www.law.go.kr)에서 작업 이름으로 검색해 확인해 주세요.",
+        + ("아래 **🔎 다른 법령 찾아보기**에서 검색해 보세요."
+           if law_api.has_key()
+           else "[국가법령정보센터](https://www.law.go.kr)에서 작업 이름으로 검색해 확인해 주세요."),
         icon="ℹ️",
     )
 if needs_other_laws(site["주요작업"]):
@@ -80,6 +83,42 @@ if rows:
     law_table(rows, with_task=True)
 else:
     st.info(f"'{site['업종']}'의 법령 자료는 아직 준비 중이에요. 아래 공통 법령을 참고해 주세요.")
+
+# ---------------- 다른 법령 찾아보기 (법제처 Open API, 12/1) ----------------
+@st.cache_data(ttl=60 * 60 * 24, show_spinner=False)
+def cached_search(query: str, by_text: bool) -> dict:
+    return law_api.search_laws(query, by_text=by_text)
+
+
+if law_api.has_key():
+    st.subheader("🔎 다른 법령 찾아보기")
+    st.caption(
+        "위 표에 없는 작업이면 낱말로 법령을 찾아보세요. 국가법령정보센터의 현행 법령 전체에서 찾아요. "
+        "예: 연구실, 화약, 위험물, 가스, 식품"
+    )
+    # 목록에 없는 작업의 낱말을 미리 넣어 둔다 (예: "연구실 실험" → 연구실)
+    hint = next(iter(sorted(_keywords(missing))), "") if missing else ""
+    search_col, how_col = st.columns([3, 2])
+    query = search_col.text_input("검색어", value=hint, placeholder="예: 연구실", key="법령검색어")
+    how = how_col.radio("어디에서 찾을까요?", ["법령 이름", "법령 내용"], horizontal=True, key="법령검색범위",
+                        help="법령 내용으로 찾으면 그 낱말이 조문에 들어 있는 법령까지 넓게 나와요.")
+    if query.strip():
+        try:
+            with st.spinner("법령을 찾는 중이에요…"):
+                found = cached_search(query.strip(), how == "법령 내용")
+        except law_api.LawApiError as e:
+            st.warning(f"{e} [국가법령정보센터](https://www.law.go.kr)에서 직접 찾아볼 수 있어요.")
+        else:
+            if not found["법령"]:
+                st.info(f"'{query.strip()}'이(가) 들어간 법령을 찾지 못했어요. 다른 낱말로 찾아보거나 '법령 내용'으로 바꿔 보세요.")
+            else:
+                more = f" (전체 {found['전체']}개 중 앞의 {len(found['법령'])}개)" if found["전체"] > len(found["법령"]) else ""
+                st.caption(f"'{query.strip()}' 검색 결과 {len(found['법령'])}개{more}. 이름을 누르면 원문이 열려요.")
+                for law in found["법령"]:
+                    detail = " · ".join(x for x in (law["종류"], law["소관부처"], f"시행 {law['시행일자']}" if law["시행일자"] else "") if x)
+                    st.markdown(f"- [{law['이름']}]({law['링크']})" + (f"  \n  <small>{detail}</small>" if detail else ""),
+                                unsafe_allow_html=True)
+                st.caption("검색 결과는 참고용이에요. 우리 작업에 해당하는지는 원문을 보고 확인해 주세요.")
 
 with st.expander("모든 업종에 공통으로 해당하는 법령", expanded=not rows):
     law_table(data["공통"], with_task=False)
