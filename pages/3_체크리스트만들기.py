@@ -12,6 +12,7 @@ import copy
 import streamlit as st
 
 from ai import tasks as TK
+from report import checklist_sheet as CS
 from ai.checklist import generate_checklist
 from ai.common import handle_ai_error, has_api_key
 from ai.examples import load_example
@@ -140,6 +141,15 @@ if checklist is not None:  # 빈 목록([])은 편집에서 항목을 다 지운
             st.table(
                 [{"번호": row["번호"], "항목": row["항목"], "근거": row.get("근거") or "앱 목록에 없음"} for row in checklist],  # 법 근거가 없는 게 아니라 앱 법령 목록에 없는 것
                 hide_index=True,
+            )
+            # 인쇄해서 현장에 들고 가는 빈 점검표 (12/1 결정 B)
+            st.download_button(
+                "🖨️ 빈 점검표 내려받기 (인쇄용 엑셀)",
+                data=CS.build_checklist_file(checklist, site, blank=True),
+                file_name="점검표_빈칸.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                width="stretch",
+                help="인쇄해서 현장에서 표시한 뒤, 4단계에서 결과를 골라 넣으면 돼요.",
             )
         else:
             st.info("항목이 없어요. \"항목 편집하기\"를 켜고 항목을 넣어 주세요.")

@@ -26,6 +26,7 @@ from openpyxl.styles import Font, PatternFill
 from ai import interview as IV
 from ai import judgment as J
 from ai.common import PROJECT_ROOT
+from report import checklist_sheet as CS
 
 TEMPLATE_PATH = PROJECT_ROOT / "report" / "양식" / "보고서양식_v3.xlsx"
 EXTRA_ROWS = 2  # 손으로 더 적을 수 있게 남기는 빈 줄 (수식은 들어 있음)
@@ -262,8 +263,10 @@ def _finish_file(data: bytes, sheet_names: list[str], cached: dict) -> bytes:
 
 
 def build_report(result: dict, site: dict | None = None, today: date | None = None,
-                 template: Path = TEMPLATE_PATH, interviews: list | None = None) -> bytes:
-    """5단계 결과(st.session_state["위험평가"])로 엑셀 보고서 파일 내용(bytes)을 만든다."""
+                 template: Path = TEMPLATE_PATH, interviews: list | None = None,
+                 checklist: list | None = None) -> bytes:
+    """5단계 결과(st.session_state["위험평가"])로 엑셀 보고서 파일 내용(bytes)을 만든다.
+    checklist가 있으면 '점검 체크리스트' 시트(4단계 결과 포함)를 위험성평가표 앞에 넣는다 (12/1)."""
     rows = list(result.get("위험요인", []))[:MAX_ROWS]
     if not rows:
         raise ValueError("위험요인이 없어서 보고서를 만들 수 없어요.")
@@ -278,6 +281,7 @@ def build_report(result: dict, site: dict | None = None, today: date | None = No
     _color_levels(wb["위험성평가표"], ["J5:J60", "M5:M60"])
     _color_levels(wb["감소대책 실행계획"], ["C5:C60", "H5:H60"])
     _color_levels(wb["판정기준"], ["B5:D7"])
+    CS.add_to_report(wb, checklist, site, today)
     wb.calculation.fullCalcOnLoad = True  # 엑셀이 열 때 수식을 다시 계산
     out = BytesIO()
     wb.save(out)
