@@ -77,8 +77,10 @@ def write_checklist(ws, checklist: list[dict], site: dict | None, today: date | 
         check.error, check.prompt = "적합, 부적합, 해당없음 중에서 골라 주세요.", "적합·부적합·해당없음"
         ws.add_data_validation(check)
         check.add(f"D{TABLE_ROW + 1}:D{last}")
-        note = ws.cell(row=last + 2, column=1, value="근거가 '앱 목록에 없음'이어도 법 근거가 없다는 뜻은 아니에요. 국가법령정보센터에서 확인해 주세요.")
-        note.font = Font(name=FONT, size=9, color="595959")
+        # 근거가 빈 항목이 있을 때만 안내 (다 붙어 있으면 필요 없는 말이라 뺌)
+        if any(not item.get("근거") for item in rows):
+            note = ws.cell(row=last + 2, column=1, value="근거가 '앱 목록에 없음'이어도 법 근거가 없다는 뜻은 아니에요. 국가법령정보센터에서 확인해 주세요.")
+            note.font = Font(name=FONT, size=9, color="595959")
     # 인쇄: A4 세로, 가로 한 장에 맞춤, 표 머리글 매 쪽 반복
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.page_setup.orientation = "portrait"
