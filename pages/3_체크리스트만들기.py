@@ -11,6 +11,7 @@ import copy
 
 import streamlit as st
 
+from ai import tasks as TK
 from ai.checklist import generate_checklist
 from ai.common import handle_ai_error, has_api_key
 from ai.examples import load_example
@@ -102,7 +103,7 @@ elif run_ai:
     else:
         try:
             with st.spinner("AI가 체크리스트를 만들고 있어요..."):
-                checklist = generate_checklist(site["업종"], site["근로자수"], site["주요작업"])
+                checklist = generate_checklist(site["업종"], site["근로자수"], TK.task_lines(site))
         except Exception as e:  # 위험 평가와 같은 방식으로 원인 기록 + 쉬운 안내
             st.info(handle_ai_error(e, task="체크리스트"))
         else:
