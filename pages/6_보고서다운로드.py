@@ -49,6 +49,7 @@ with st.expander("보고서에 들어가는 것"):
         "- **점검 체크리스트**: 3·4단계 점검 항목과 고른 결과·메모 (체크리스트를 만들었을 때만).\n"
         "- **위험성평가표**: 5단계 결과. 안전조치 상태·다치면을 엑셀에서 바꿔도 위험성이 다시 계산돼요.\n"
         "- **감소대책 실행계획**: 높음(상)·중간(중)만. 조치 기한은 평가일로 자동 계산 (상 = 당일, 중 = 7일 뒤).\n"
+        "- **감소대책 실행계획 사진 칸**: 개선 전 사진은 5단계에 올린 사진에서 자동으로, 개선 후 사진은 대책을 실행한 뒤 직접 붙여요.\n"
         "- **판정기준**: 앱이 쓴 3단계 판단법 표.\n"
         "- **면담 기록지, 참여 명단**: 인쇄해서 손으로 쓰는 빈 양식."
     )
@@ -62,7 +63,8 @@ st.warning(
 today = datetime.now(ZoneInfo("Asia/Seoul")).date()
 try:
     data = build_report(
-        result, site, today, interviews=st.session_state.get("청취"), checklist=st.session_state.get("체크리스트")
+        result, site, today, interviews=st.session_state.get("청취"), checklist=st.session_state.get("체크리스트"),
+        photos=st.session_state.get("위험평가_사진"),
     )
 except Exception as e:  # 원인은 서버 기록에만, 화면에는 쉬운 안내
     logger.error(f"엑셀 보고서 만들기 실패 | 오류종류={type(e).__name__} | message={e}")
