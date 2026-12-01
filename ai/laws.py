@@ -142,7 +142,7 @@ def duty_notice(worker_count, industry: str | None) -> list[str]:
     if n >= 50:
         lines.append("2027년 1월 1일부터 위험성평가를 하지 않으면 과태료가 부과돼요.")
     elif n >= 5:
-        lines.append("2028년 1월 1일부터 과태료가 부과돼요. 중대재해처벌법도 적용되는 규모예요.")
+        lines.append("2028년 1월 1일부터 과태료가 부과돼요. 근로자가 5명 이상이라 중대재해처벌법도 적용돼요.")
     elif n >= 1:
         lines.append("작은 사업장도 위험성평가는 의무예요. 과태료는 2028년 1월 1일부터 적용돼요.")
     if industry == "건설업":
