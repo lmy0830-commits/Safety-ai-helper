@@ -144,7 +144,54 @@ def _risk_table(ws, rows: list[dict], cached: dict) -> None:
         ws["M5"].comment = Comment(comment.text, comment.author)
 
 
-def _action_plan(ws, rows: list[dict], today: date, cached: dict) -> None:
+PHOTO_COLS = ("O", "P")  # 개선 전 사진, 개선 후 사진 (12/1, 양식 파일은 그대로 두고 코드가 칸을 더함)
+PHOTO_BOX = (150, 105)   # 칸 안에 넣는 사진 최대 크기 (픽셀)
+AFTER_PHOTO_HINT = "대책을 실행한 뒤 이 칸에 사진을 붙여 주세요\n(삽입 → 그림 → 셀에 배치)"
+
+
+def _small_photo(data: bytes):
+    """보고서에 넣을 작은 사진 (파일이 너무 커지지 않게 줄인다)"""
+    from openpyxl.drawing.image import Image as XLImage
+    from PIL import Image
+
+    img = Image.open(BytesIO(data)).convert("RGB")
+    img.thumbnail((PHOTO_BOX[0] * 2, PHOTO_BOX[1] * 2))
+    buf = BytesIO()
+    img.save(buf, "JPEG", quality=80)
+    picture = XLImage(BytesIO(buf.getvalue()))
+    ratio = min(PHOTO_BOX[0] / img.width, PHOTO_BOX[1] / img.height)
+    picture.width, picture.height = int(img.width * ratio), int(img.height * ratio)
+    return picture
+
+
+def _photo_columns(ws, targets: list[dict], photos: list | None) -> None:
+    """감소대책 실행계획 오른쪽에 개선 전 사진(5단계 사진 자동)·개선 후 사진(빈칸 + 붙이는 방법) 칸을 더한다."""
+    head, body = ws["N4"], ws["N5"]
+    hand = PatternFill("solid", fgColor="FFF2CC")  # 노란색 = 출력 후 손으로
+    for col, title in zip(PHOTO_COLS, ("개선 전 사진", "개선 후 사진")):
+        cell = ws[f"{col}4"]
+        cell.value = title
+        cell._style = copy(head._style)
+        ws.column_dimensions[col].width = 22
+    for i, r in enumerate(targets):
+        n = 5 + i
+        before, after = ws[f"{PHOTO_COLS[0]}{n}"], ws[f"{PHOTO_COLS[1]}{n}"]
+        before._style, after._style = copy(body._style), copy(body._style)
+        after.value = AFTER_PHOTO_HINT
+        after.fill = hand
+        after.font = Font(name=body.font.name, size=8, color="7F7F7F")
+        number = int(r.get("사진번호") or 0)
+        if photos and 1 <= number <= len(photos):
+            try:
+                ws.add_image(_small_photo(photos[number - 1]), f"{PHOTO_COLS[0]}{n}")
+                ws.row_dimensions[n].height = max(ws.row_dimensions[n].height or 0, 84)
+            except Exception:  # 사진을 못 읽으면 글로만 안내
+                before.value = f"5단계 사진 {number}"
+        else:
+            before.value = "사진 없음"
+
+
+def _action_plan(ws, rows: list[dict], today: date, cached: dict, photos: list | None = None) -> None:
     targets = [r for r in rows if r["판정"] in ("상", "중")]  # 허용 불가만
     b = lambda n: f'=IFERROR(INDEX(위험성평가표!$E$5:$E$60,MATCH(A{n},위험성평가표!$A$5:$A$60,0)),"")'
     c = lambda n: f'=IFERROR(INDEX(위험성평가표!$J$5:$J$60,MATCH(A{n},위험성평가표!$A$5:$A$60,0)),"")'
@@ -156,6 +203,7 @@ def _action_plan(ws, rows: list[dict], today: date, cached: dict) -> None:
     for _ in range(EXTRA_ROWS):
         lines.append([None, b, c, None, None, None, None, h, i])
     _fill_table(ws, 5, 6, lines)
+    _photo_columns(ws, targets, photos)
     for i, r in enumerate(targets):  # 미리 계산한 값 (제한된 보기용)
         n = 5 + i
         cached[f"B{n}"] = r["내용"]
@@ -264,9 +312,10 @@ def _finish_file(data: bytes, sheet_names: list[str], cached: dict) -> bytes:
 
 def build_report(result: dict, site: dict | None = None, today: date | None = None,
                  template: Path = TEMPLATE_PATH, interviews: list | None = None,
-                 checklist: list | None = None) -> bytes:
+                 checklist: list | None = None, photos: list | None = None) -> bytes:
     """5단계 결과(st.session_state["위험평가"])로 엑셀 보고서 파일 내용(bytes)을 만든다.
-    checklist가 있으면 '점검 체크리스트' 시트(4단계 결과 포함)를 위험성평가표 앞에 넣는다 (12/1)."""
+    checklist가 있으면 '점검 체크리스트' 시트(4단계 결과 포함)를 위험성평가표 앞에 넣는다 (12/1).
+    photos(5단계에 올린 사진들)가 있으면 감소대책 실행계획의 '개선 전 사진' 칸에 위험요인별 사진을 넣는다 (12/1)."""
     rows = list(result.get("위험요인", []))[:MAX_ROWS]
     if not rows:
         raise ValueError("위험요인이 없어서 보고서를 만들 수 없어요.")
@@ -276,7 +325,7 @@ def build_report(result: dict, site: dict | None = None, today: date | None = No
     _basic_info(wb["기본정보"], site, rows, today, interviews)
     _interview(wb["근로자 청취"], interviews, rows)
     _risk_table(wb["위험성평가표"], rows, cached["위험성평가표"])
-    _action_plan(wb["감소대책 실행계획"], rows, today, cached["감소대책 실행계획"])
+    _action_plan(wb["감소대책 실행계획"], rows, today, cached["감소대책 실행계획"], photos)
     _criteria(wb["판정기준"])
     _color_levels(wb["위험성평가표"], ["J5:J60", "M5:M60"])
     _color_levels(wb["감소대책 실행계획"], ["C5:C60", "H5:H60"])
