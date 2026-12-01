@@ -106,7 +106,9 @@ def resolve(items: list[dict], search) -> list[dict]:
             except Exception:  # 연결 실패 등: 이름만 보여준다
                 law = None
         if law:
-            result.append({**item, "이름": law["이름"], "링크": law["링크"], "소관부처": law["소관부처"],
+            depts = [x.strip() for x in law["소관부처"].split(",") if x.strip()]
+            dept = depts[0] + (" 등" if len(depts) > 1 else "") if depts else ""  # 부처가 여럿이면 첫 부처만 (화면이 길어지지 않게)
+            result.append({**item, "이름": law["이름"], "링크": law["링크"], "소관부처": dept,
                            "시행일자": law["시행일자"], "확인": True})
         else:
             result.append({**item, "링크": public_link(item["이름"]), "소관부처": "", "시행일자": "", "확인": False})
