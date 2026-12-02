@@ -7,6 +7,8 @@
 
 import streamlit as st
 
+from pages import autosave
+
 st.set_page_config(page_title="AI 사업장 위험성평가 도우미", layout="centered")
 
 
@@ -37,4 +39,9 @@ st.html(
     " section[data-testid='stSidebar'] [data-testid='stCaptionContainer'] { white-space: nowrap; }</style>"
 )
 st.sidebar.caption("AI 사업장 위험성평가 도우미")
+# 새로고침해도 입력한 내용이 남게 이 기기 브라우저에 저장한다 (③ 화면, 12/2, pages/autosave.py)
+autosave.restore()  # 처음 열 때 저장해 둔 작업 불러오기
+autosave.save("before")  # 화면이 중간에 멈춰도(st.stop) 바로 전까지는 저장되게
+autosave.sidebar()  # 왼쪽 메뉴 아래 '작업 저장' 칸
 st.navigation(PAGES).run()
+autosave.save("after")  # 이번 화면에서 바뀐 것까지 저장
