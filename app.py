@@ -7,6 +7,8 @@
 
 import streamlit as st
 
+import fieldapp as FA  # 조치·TBM 기록을 이 브라우저에 저장 (평가 뒤 현장 관리, #113)
+
 # 프로젝트 이름 AHCHA!(아차) (#98, #100): 브라우저 탭 제목·아이콘, 왼쪽 메뉴 맨 위 로고
 st.set_page_config(page_title="AHCHA! 아차 · AI 위험성평가 도우미", page_icon="assets/logo/favicon.png", layout="centered")
 st.logo("assets/logo/ahcha_stack.png", size="large", icon_image="assets/logo/favicon.png")  # 왼쪽 위는 스택형 (12/3)
@@ -31,6 +33,9 @@ PAGES = [
     st.Page("pages/4_체크리스트점검.py", title="4 체크리스트 점검", url_path="check"),
     st.Page("pages/5_현장위험평가.py", title="5 현장 위험 평가", url_path="risk"),
     st.Page("pages/6_보고서다운로드.py", title="6 보고서 다운로드", url_path="report"),
+    # 평가 뒤 현장 관리 (#113)
+    st.Page("pages/7_조치.py", title="조치 관리", url_path="actions"),
+    st.Page("pages/8_TBM.py", title="TBM 일지", url_path="tbm"),
 ]
 
 # 왼쪽 메뉴를 좁혀도 아래 이름이 한 줄에 다 들어가는 너비까지만 줄어들게 한다 (11/28)
@@ -42,4 +47,7 @@ st.html(
     " [data-testid='stSidebarHeader'] [data-testid='stSidebarLogo'] { height: 64px; max-width: 100%; }</style>"
 )
 st.sidebar.caption("AI 사업장 위험성평가 도우미")
+FA.sync()  # 이 브라우저에 넣어 둔 조치·TBM 기록 읽기·쓰기 (#113)
+if st.session_state.get("_toast"):
+    st.toast(st.session_state.pop("_toast"))
 st.navigation(PAGES).run()
