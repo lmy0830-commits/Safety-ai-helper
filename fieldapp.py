@@ -205,7 +205,7 @@ def finish_assessment() -> dict:
             "type": r.get("재해유형", ""), "hazard": r.get("내용", ""), "measure": r.get("개선가이드", ""),
             "now": r.get("잠정 조치", ""), "risk": r["판정"], "owner": "", "due": due.isoformat(),
             "status": "todo", "note": "", "photo": "", "aiCheck": None, "doneAt": "",
-            "beforePhoto": photos[r["번호"] - 1] if isinstance(r.get("번호"), int) and 0 < r["번호"] <= len(photos) else "",
+            "beforePhoto": photos[int(r.get("사진번호") or 0) - 1] if 0 < int(r.get("사진번호") or 0) <= len(photos) else "",
         })
     data["lastKind"] = kind
     return record
