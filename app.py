@@ -36,6 +36,7 @@ PAGES = [
     # 평가 뒤 현장 관리 (#113)
     st.Page("pages/7_조치.py", title="조치 관리", url_path="actions"),
     st.Page("pages/8_TBM.py", title="TBM 일지", url_path="tbm"),
+    st.Page("pages/9_설정백업.py", title="설정 · 백업", url_path="settings"),
 ]
 
 # 왼쪽 메뉴를 좁혀도 아래 이름이 한 줄에 다 들어가는 너비까지만 줄어들게 한다 (11/28)
