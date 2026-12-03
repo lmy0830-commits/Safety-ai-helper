@@ -7,7 +7,9 @@
 
 import streamlit as st
 
-st.set_page_config(page_title="AI 사업장 위험성평가 도우미", layout="centered")
+# 프로젝트 이름 AHCHA!(아차) (#98, #100): 브라우저 탭 제목·아이콘, 왼쪽 메뉴 맨 위 로고
+st.set_page_config(page_title="AHCHA! 아차 · AI 위험성평가 도우미", page_icon="assets/logo/favicon.png", layout="centered")
+st.logo("assets/logo/ahcha_wide.png", size="large", icon_image="assets/logo/favicon.png")
 
 
 def coming_soon(step: str, owner: str):
