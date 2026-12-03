@@ -10,7 +10,7 @@
 
 **👉 [safety-ai-2026.streamlit.app](https://safety-ai-2026.streamlit.app/)**
 
-<sub>⭐ 이용 후 오른쪽 위 Star(별)를 눌러 주시면 개발자에게 많은 도움이 됩니다!</sub>
+<sub>이용 후 오른쪽 위 Star(⭐)를 눌러 주시면 개발자에게 많은 도움이 됩니다!</sub>
 
 [![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://safety-ai-2026.streamlit.app/)
 ![License](https://img.shields.io/badge/license-MIT-blue)
