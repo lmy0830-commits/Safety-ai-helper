@@ -9,7 +9,7 @@ import streamlit as st
 
 # 프로젝트 이름 AHCHA!(아차) (#98, #100): 브라우저 탭 제목·아이콘, 왼쪽 메뉴 맨 위 로고
 st.set_page_config(page_title="AHCHA! 아차 · AI 위험성평가 도우미", page_icon="assets/logo/favicon.png", layout="centered")
-st.logo("assets/logo/ahcha_wide.png", size="large", icon_image="assets/logo/favicon.png")
+st.logo("assets/logo/ahcha_stack.png", size="large", icon_image="assets/logo/favicon.png")  # 왼쪽 위는 스택형 (12/3)
 
 
 def coming_soon(step: str, owner: str):
@@ -36,7 +36,10 @@ PAGES = [
 # 왼쪽 메뉴를 좁혀도 아래 이름이 한 줄에 다 들어가는 너비까지만 줄어들게 한다 (11/28)
 st.html(
     "<style>section[data-testid='stSidebar'] { min-width: 270px !important; }"
-    " section[data-testid='stSidebar'] [data-testid='stCaptionContainer'] { white-space: nowrap; }</style>"
+    " section[data-testid='stSidebar'] [data-testid='stCaptionContainer'] { white-space: nowrap; }"
+    # 왼쪽 메뉴를 펼쳤을 때 스택형 로고가 너무 작지 않게 (Streamlit 기본은 높이 32px까지)
+    " [data-testid='stSidebarHeader'] { height: auto; padding-top: 1.25rem; padding-bottom: 0.75rem; align-items: flex-start; }"
+    " [data-testid='stSidebarHeader'] [data-testid='stSidebarLogo'] { height: 64px; max-width: 100%; }</style>"
 )
 st.sidebar.caption("AI 사업장 위험성평가 도우미")
 st.navigation(PAGES).run()
