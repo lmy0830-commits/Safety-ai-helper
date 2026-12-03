@@ -1,7 +1,7 @@
 """앱의 시작 파일: 왼쪽 메뉴를 6단계 순서로 만든다. (② AI·배포)
 
 화면 내용은 pages/ 폴더의 각 파일에 있다.
-새 단계 화면 파일을 pages/에 만들면, 아래 PAGES 목록에도 한 줄 넣어야 메뉴에 나온다.
+새 단계 화면 파일을 pages/에 만들면, 아래 PAGES 목록의 알맞은 묶음에 한 줄 넣어야 메뉴에 나온다.
 (메뉴를 직접 만들기 때문에 pages/ 폴더를 자동으로 읽지 않는다)
 """
 
@@ -25,19 +25,25 @@ def coming_soon(step: str, owner: str):
     return page
 
 
-PAGES = [
-    st.Page("pages/0_홈.py", title="홈", url_path="home", default=True),
-    st.Page("pages/1_사업장정보.py", title="1 사업장 정보", url_path="info"),
-    st.Page("pages/2_관련법령.py", title="2 관련 법령", url_path="law"),
-    st.Page("pages/3_체크리스트만들기.py", title="3 체크리스트 만들기", url_path="checklist"),
-    st.Page("pages/4_체크리스트점검.py", title="4 체크리스트 점검", url_path="check"),
-    st.Page("pages/5_현장위험평가.py", title="5 현장 위험 평가", url_path="risk"),
-    st.Page("pages/6_보고서다운로드.py", title="6 보고서 다운로드", url_path="report"),
-    # 평가 뒤 현장 관리 (#113)
-    st.Page("pages/7_조치.py", title="조치 관리", url_path="actions"),
-    st.Page("pages/8_TBM.py", title="TBM 일지", url_path="tbm"),
-    st.Page("pages/9_설정백업.py", title="설정 · 백업", url_path="settings"),
-]
+# 왼쪽 메뉴: 홈 / 위험성평가 6단계 / 평가 뒤 현장 관리로 묶는다 (12/3, #113)
+PAGES = {
+    "": [
+        st.Page("pages/0_홈.py", title="홈", url_path="home", default=True, icon=":material/home:"),
+    ],
+    "위험성평가 6단계": [
+        st.Page("pages/1_사업장정보.py", title="1 사업장 정보", url_path="info"),
+        st.Page("pages/2_관련법령.py", title="2 관련 법령", url_path="law"),
+        st.Page("pages/3_체크리스트만들기.py", title="3 체크리스트 만들기", url_path="checklist"),
+        st.Page("pages/4_체크리스트점검.py", title="4 체크리스트 점검", url_path="check"),
+        st.Page("pages/5_현장위험평가.py", title="5 현장 위험 평가", url_path="risk"),
+        st.Page("pages/6_보고서다운로드.py", title="6 보고서 다운로드", url_path="report"),
+    ],
+    "평가 뒤 현장 관리": [
+        st.Page("pages/7_조치.py", title="조치 관리", url_path="actions", icon=":material/build:"),
+        st.Page("pages/8_TBM.py", title="TBM 일지", url_path="tbm", icon=":material/groups:"),
+        st.Page("pages/9_설정백업.py", title="설정 · 백업", url_path="settings", icon=":material/settings:"),
+    ],
+}
 
 # 왼쪽 메뉴를 좁혀도 아래 이름이 한 줄에 다 들어가는 너비까지만 줄어들게 한다 (11/28)
 st.html(
@@ -45,7 +51,9 @@ st.html(
     " section[data-testid='stSidebar'] [data-testid='stCaptionContainer'] { white-space: nowrap; }"
     # 왼쪽 메뉴를 펼쳤을 때 스택형 로고가 너무 작지 않게 (Streamlit 기본은 높이 32px까지)
     " [data-testid='stSidebarHeader'] { height: auto; padding-top: 1.25rem; padding-bottom: 0.75rem; align-items: flex-start; }"
-    " [data-testid='stSidebarHeader'] [data-testid='stSidebarLogo'] { height: 64px; max-width: 100%; }</style>"
+    " [data-testid='stSidebarHeader'] [data-testid='stSidebarLogo'] { height: 64px; max-width: 100%; }"
+    # 메뉴 묶음 이름(위험성평가 6단계 / 평가 뒤 현장 관리)을 굵게 (12/3)
+    " [data-testid='stNavSectionHeader'] p { font-weight: 700; }</style>"
 )
 st.sidebar.caption("AI 사업장 위험성평가 도우미")
 FA.sync()  # 이 브라우저에 넣어 둔 조치·TBM 기록 읽기·쓰기 (#113)
