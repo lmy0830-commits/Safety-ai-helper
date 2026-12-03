@@ -47,7 +47,14 @@ export default function(component) {
   if (!data) return;
   try {
     if (data.clear) { localStorage.removeItem(K); }
-    if (data.save !== null && data.save !== undefined) { localStorage.setItem(K, data.save); }
+  } catch (e) {}
+  if (data.save !== null && data.save !== undefined) {
+    // 저장 공간(보통 5MB)이 차면 setItem이 실패한다 → 화면에 안내하도록 알린다. 바뀔 때만 알려서 다시 실행을 줄인다.
+    let flag = '';
+    try { localStorage.setItem(K, data.save); } catch (e) { flag = 'full'; }
+    if ((window.__raSaveFlag || '') !== flag) { window.__raSaveFlag = flag; setStateValue('saveError', flag); }
+  }
+  try {
     if (data.need) { setStateValue('loaded', localStorage.getItem(K) || '{}'); }
   } catch (e) {
     if (data.need) setStateValue('loaded', '{}');
@@ -81,7 +88,10 @@ def sync() -> None:
             st.session_state["_app_saved"] = text
     with st.container(key="ra_bridge"):
         result = _bridge(data={"need": not loaded, "save": payload, "clear": clear}, key="ra_ls",
-                         on_loaded_change=lambda: None)
+                         on_loaded_change=lambda: None, on_saveError_change=lambda: None)
+    if getattr(result, "saveError", ""):
+        st.warning("저장 공간이 찼어요. 설정 · 백업에서 백업 파일을 받아 두세요. "
+                   "지금 바꾼 내용은 이 브라우저에 저장되지 않아서 새로고침하면 사라질 수 있어요.")
     if not loaded:
         raw = getattr(result, "loaded", None)
         if raw is not None:
