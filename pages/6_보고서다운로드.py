@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
+import fieldapp as FA  # 평가 마치기 (#113)
+
 from ai import judgment as J
 from ai.common import logger
 from report.excel import build_report
@@ -80,3 +82,18 @@ else:
     )
 
 st.caption("AI 결과는 참고용 초안입니다. 최종 판단은 사업주와 안전 전문가가 확인하고 서명해 주세요.")
+
+# ---------------- 평가 마치기 (#113: 평가 뒤 현장 관리로 이어진다) ----------------
+st.divider()
+st.markdown("#### 평가 마치기")
+st.caption(
+    "마치면 높음(상)·중간(중) 위험요인이 '조치 관리'에 기한(상 = 오늘, 중 = 7일 뒤)과 함께 들어가요. "
+    "하던 평가 화면은 비워지니 엑셀은 먼저 받아 두세요. 기록은 이 브라우저에만 저장되고, "
+    "다른 기기로 옮기려면 '설정 · 백업'에서 백업 파일을 받아 두세요."
+)
+if st.button("평가 마치고 조치 목록 만들기", type="primary", width="stretch", key="평가마치기"):
+    record = FA.finish_assessment()
+    fix = sum(1 for r in record["rows"] if r.get("판정") in ("상", "중"))
+    FA.clear_assessment(keep_site=True)
+    st.session_state["_toast"] = f"평가를 마쳤어요. 고칠 것 {fix}개를 조치 목록에 넣었어요"
+    st.switch_page("pages/7_조치.py" if fix else "pages/0_홈.py")
