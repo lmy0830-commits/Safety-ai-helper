@@ -2,16 +2,13 @@
 
 외국인 근로자가 오른쪽 위 국기를 누르면 화면 글자가 그 나라 말로 바뀐다.
 AI를 부르지 않고 미리 번역해 둔 글을 쓰므로 누르자마자 바뀌고, AI 하루 사용 횟수도 쓰지 않는다.
-오늘 TBM의 조심할 것은 관리자가 TBM 일지에서 AI로 번역해 둔 것만 보인다.
+오늘 TBM은 관리자가 TBM 일지를 저장할 때 AI가 FLAGS의 언어로 한 번에 번역해 둔다.
 
-- 국기 버튼은 FLAGS 순서대로 나온다. 네팔어·크메르어·인도네시아어는 그날 TBM을 그 언어로 번역해 둔 경우에만 나온다.
+- 국기 버튼은 FLAGS 순서대로 나온다. 언어를 더하려면 FLAGS, TEXT, fieldai.py의 LANGS에 함께 넣는다.
 - 글자를 고치거나 언어를 더할 때는 TEXT에서 같은 이름(key)을 모든 언어에 함께 넣는다. 빠진 것은 한국어로 나온다.
 """
 
-FLAGS = {"ko": "🇰🇷", "en": "🇺🇸", "vi": "🇻🇳", "zh": "🇨🇳", "th": "🇹🇭", "uz": "🇺🇿", "ja": "🇯🇵",
-         "ne": "🇳🇵", "km": "🇰🇭", "id": "🇮🇩"}
-ALWAYS = ["ko", "en", "vi", "zh", "th", "uz", "ja"]  # 늘 보이는 국기
-EXTRA = ["ne", "km", "id"]  # 그날 TBM 번역이 있을 때만
+FLAGS = {"ko": "🇰🇷", "en": "🇺🇸", "vi": "🇻🇳", "zh": "🇨🇳", "th": "🇹🇭", "uz": "🇺🇿", "ja": "🇯🇵"}  # 이 순서대로 나온다
 
 TEXT = {
     "ko": {
@@ -181,78 +178,6 @@ TEXT = {
         "send": "知らせる",
         "need": "何が危ないか書いてください。",
         "thanks": "知らせてくれてありがとうございます。管理者が確認して対応します。",
-    },
-    "ne": {
-        "page": "आजको सुरक्षा",
-        "nf_title": "कार्यस्थल भेटिएन",
-        "nf_body": "कृपया QR फेरि स्क्यान गर्नुहोस्। अझै भएन भने व्यवस्थापकलाई भन्नुहोस्।",
-        "our_site": "हाम्रो कार्यस्थल",
-        "date": "{d}/{m}",
-        "h1": "आज ध्यान दिनुपर्ने कुरा",
-        "no_tbm": "आजको TBM अझै राखिएको छैन। काम सुरु गर्नुअघिको बैठकमा व्यवस्थापकको कुरा सुन्नुहोस्।",
-        "ko_only": "आजको सामग्री अहिले कोरियाली भाषामा मात्र छ। नबुझेको कुरा व्यवस्थापकलाई सोध्नुहोस्।",
-        "work": "आजको काम",
-        "done": "पुष्टि भयो। आज पनि सुरक्षित रूपमा काम गर्नुहोस्।",
-        "confirm": "मैले पढें",
-        "sec": "खतराबारे जानकारी दिनुहोस्",
-        "cap": "आफ्नो नाम नलेख्नुहोस्। फोटोमा अनुहार नदेखिने गरी खिच्नुहोस्।",
-        "own_lang": "नेपालीमा लेखे पनि हुन्छ।",
-        "where": "कहाँ",
-        "where_ph": "उदाहरण: लाइन २ अगाडिको बाटो",
-        "what": "के खतरनाक छ?",
-        "what_ph": "उदाहरण: भुइँमा तेल पोखिएर चिप्लो छ",
-        "photo": "फोटो (ऐच्छिक)",
-        "send": "पठाउनुहोस्",
-        "need": "के खतरनाक छ लेख्नुहोस्।",
-        "thanks": "जानकारी दिनुभएकोमा धन्यवाद। व्यवस्थापकले हेरेर समाधान गर्नुहुनेछ।",
-    },
-    "km": {
-        "page": "សុវត្ថិភាពថ្ងៃនេះ",
-        "nf_title": "រកមិនឃើញការដ្ឋាន",
-        "nf_body": "សូមស្កេន QR ម្តងទៀត។ បើនៅតែមិនបាន សូមប្រាប់អ្នកគ្រប់គ្រង។",
-        "our_site": "ការដ្ឋានរបស់យើង",
-        "date": "{d}/{m}",
-        "h1": "អ្វីដែលត្រូវប្រុងប្រយ័ត្នថ្ងៃនេះ",
-        "no_tbm": "TBM ថ្ងៃនេះមិនទាន់បានដាក់ទេ។ សូមស្តាប់អ្នកគ្រប់គ្រងនៅក្នុងកិច្ចប្រជុំមុនចាប់ផ្តើមការងារ។",
-        "ko_only": "ខ្លឹមសារថ្ងៃនេះមានតែភាសាកូរ៉េប៉ុណ្ណោះ។ បើមិនយល់ សូមសួរអ្នកគ្រប់គ្រង។",
-        "work": "ការងារថ្ងៃនេះ",
-        "done": "បានបញ្ជាក់ហើយ។ សូមធ្វើការដោយសុវត្ថិភាពថ្ងៃនេះ។",
-        "confirm": "ខ្ញុំបានអានហើយ",
-        "sec": "រាយការណ៍អំពីគ្រោះថ្នាក់",
-        "cap": "មិនចាំបាច់សរសេរឈ្មោះទេ។ សូមថតកុំឱ្យឃើញមុខមនុស្ស។",
-        "own_lang": "អាចសរសេរជាភាសាខ្មែរបាន។",
-        "where": "នៅឯណា",
-        "where_ph": "ឧ. ផ្លូវដើរមុខខ្សែទី២",
-        "what": "អ្វីដែលគ្រោះថ្នាក់?",
-        "what_ph": "ឧ. មានប្រេងហូរលើឥដ្ឋ រអិលណាស់",
-        "photo": "រូបថត (មិនចាំបាច់)",
-        "send": "ផ្ញើ",
-        "need": "សូមសរសេរថាអ្វីដែលគ្រោះថ្នាក់។",
-        "thanks": "អរគុណសម្រាប់ការរាយការណ៍។ អ្នកគ្រប់គ្រងនឹងពិនិត្យ និងដោះស្រាយ។",
-    },
-    "id": {
-        "page": "Keselamatan Hari Ini",
-        "nf_title": "Lokasi kerja tidak ditemukan",
-        "nf_body": "Silakan pindai kode QR lagi. Jika masih tidak bisa, beri tahu manajer Anda.",
-        "our_site": "Lokasi kerja kita",
-        "date": "{d}/{m}",
-        "h1": "Hal yang perlu diwaspadai hari ini",
-        "no_tbm": "TBM hari ini belum diunggah. Dengarkan penjelasan manajer di rapat sebelum kerja.",
-        "ko_only": "Isi hari ini baru tersedia dalam bahasa Korea. Tanyakan kepada manajer jika ada yang tidak jelas.",
-        "work": "Pekerjaan hari ini",
-        "done": "Sudah dikonfirmasi. Tetap bekerja dengan aman hari ini.",
-        "confirm": "Sudah saya baca",
-        "sec": "Laporkan bahaya",
-        "cap": "Tidak perlu menulis nama. Ambil foto tanpa memperlihatkan wajah.",
-        "own_lang": "Boleh menulis dalam bahasa Indonesia.",
-        "where": "Di mana",
-        "where_ph": "Contoh: jalan di depan lini 2",
-        "what": "Apa yang berbahaya?",
-        "what_ph": "Contoh: ada oli tumpah di lantai, licin",
-        "photo": "Foto (opsional)",
-        "send": "Kirim",
-        "need": "Tuliskan apa yang berbahaya.",
-        "thanks": "Terima kasih atas laporannya. Manajer akan memeriksa dan menanganinya.",
     },
 }
 

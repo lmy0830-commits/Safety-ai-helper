@@ -2,9 +2,11 @@
 
 오늘 작업과 조심할 것을 적는다. 조심할 것은 남은 조치(위험성평가 결과)에서 골라 넣을 수 있다.
 현장 코드(QR)를 만들었으면 근로자가 휴대폰으로 오늘 조심할 것을 보고 '확인했어요'를 누를 수 있다.
-외국인 근로자를 위해 AI가 번역해 줄 수 있다 (번역은 참고용).
+현장 코드가 있으면 오늘 일지를 저장할 때 AI가 근로자 화면 국기 6개 언어로 한 번에 번역해 둔다 (12/5, AI 횟수 1번).
+근로자가 자기 언어를 국기로 고르므로 관리자는 언어를 고르지 않는다. 내용이 그대로면 다시 번역하지 않는다.
 """
 
+import importlib
 from datetime import date
 
 import streamlit as st
@@ -12,6 +14,9 @@ import streamlit as st
 import fieldai as AI
 import fieldapp as FA
 import ui
+
+if not hasattr(AI, "translate_all"):  # 배포 서버가 예전 fieldai.py를 기억하고 있으면 새로 읽는다 (#123과 같은 이유)
+    AI = importlib.reload(AI)
 
 st.set_page_config(page_title="TBM 일지", layout="centered")
 ui.inject_field()  # 목록·제목 모양만 (사이트 전체 디자인은 그대로)
@@ -45,39 +50,31 @@ cautions = picked + [line.strip() for line in typed.splitlines() if line.strip()
 
 workers = st.number_input("참석 인원 (명)", min_value=0, max_value=999, value=int(saved.get("count", 0)),
                           key=f"tbm_count_{key}", help="이름은 적지 않아요. 서명은 종이 참여 명단에 받아요.")
-langs = st.multiselect("외국인 근로자 언어", list(AI.LANGS), default=saved.get("languages", []),
-                       format_func=lambda c: AI.LANGS[c], key=f"tbm_langs_{key}",
-                       help="고르면 조심할 것을 그 언어로 번역해 함께 남겨요. AI 번역이라 참고용이에요.")
-
-# 번역은 '저장'을 누르는 다음 실행까지 남아 있어야 하므로 세션에 날짜별로 보관한다
-fresh_key = f"tbm_translations_{key}"
-translations = {**saved.get("translations", {}), **st.session_state.get(fresh_key, {})}
-if langs and cautions:
-    stale = [c for c in langs if translations.get(c, {}).get("src") != cautions]
-    if stale and st.button(f"AI로 번역하기 ({', '.join(AI.LANGS[c] for c in stale)})", icon=":material/translate:"):
-        try:
-            with st.spinner("번역하는 중이에요…"):
-                for c in stale:
-                    translations[c] = {"src": cautions, "texts": AI.translate(cautions, c)}
-                    st.session_state.setdefault(fresh_key, {})[c] = translations[c]
-        except AI.AiProblem as e:
-            st.warning(str(e))
-    for c in langs:
-        t = translations.get(c)
-        if t and t.get("src") == cautions:
-            with st.expander(f"{AI.LANGS[c]} 번역 보기"):
-                st.markdown("\n".join(f"- {x}" for x in t["texts"]))
+# 근로자 화면(QR)용 번역: 오늘 일지이고 현장 코드가 있을 때만, 저장할 때 한 번에 (12/5)
+show_workers = bool(data["siteCode"]) and key == FA.today().isoformat()
+if show_workers:
+    st.caption("저장하면 근로자 화면에서 국기를 눌러 볼 수 있게 AI가 영어·베트남어·중국어·태국어·우즈베크어·일본어로 번역해 둬요. "
+               "내용이 바뀌었을 때만 AI 사용 횟수 1번을 써요. AI 번역이라 참고용이에요.")
 
 if st.button("저장", type="primary", width="stretch", key=f"tbm_save_{key}"):
     if not work.strip() and not cautions:
         st.warning("오늘 작업이나 조심할 것을 하나 이상 적어 주세요.")
     else:
-        tbm = {"work": work.strip(), "cautions": cautions, "count": int(workers), "languages": langs,
-               "translations": {c: v for c, v in translations.items() if c in langs and v.get("src") == cautions},
-               "savedAt": FA.now_text()}
+        src = [work.strip()] + cautions  # 첫 줄은 오늘 작업, 나머지는 조심할 것
+        translations = saved.get("translations", {}) if saved.get("src") == src else {}
+        note = ""
+        if show_workers and cautions and not translations:
+            try:
+                with st.spinner("근로자 화면용으로 번역하는 중이에요…"):
+                    done = AI.translate_all(src)
+                translations = {c: {"work": t[0], "texts": t[1:]} for c, t in done.items()}
+            except AI.AiProblem as e:
+                note = f" · 번역은 못 했어요({e}) 근로자 화면에는 한국어로 보여요"
+        tbm = {"work": work.strip(), "cautions": cautions, "count": int(workers), "src": src,
+               "translations": translations, "savedAt": FA.now_text()}
         data["tbm"][key] = tbm
         FA.push_tbm(key, tbm)
-        st.session_state["_toast"] = "TBM 일지를 저장했어요" + (" · 근로자 화면에도 보여요" if data["siteCode"] else "")
+        st.session_state["_toast"] = "TBM 일지를 저장했어요" + (" · 근로자 화면에도 보여요" if data["siteCode"] else "") + note
         st.rerun()
 
 if data["siteCode"]:
