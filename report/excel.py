@@ -25,7 +25,7 @@ from openpyxl.drawing.xdr import XDRPositiveSize2D
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.units import pixels_to_EMU
 from openpyxl.formatting.rule import CellIsRule
-from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 from ai import interview as IV
 from ai import judgment as J
@@ -121,6 +121,12 @@ def _tidy(ws) -> None:
             a.wrap_text, a.vertical = False, "center"
             cell.alignment = a
         ws.row_dimensions[r].height = 24
+    a2 = ws["A2"]
+    if isinstance(a2.value, str):  # 제목 아래 설명 줄도 위아래 가운데, 줄 수에 맞는 높이 (12/4)
+        al = copy(a2.alignment)
+        al.vertical = "center"
+        a2.alignment = al
+        ws.row_dimensions[2].height = max(ws.row_dimensions[2].height or 0, (a2.value.count("\n") + 1) * 14 + 8)
     for row in ws.iter_rows(min_row=3):
         for cell in row:
             if cell.value is None and not cell.border.left.style:
@@ -132,6 +138,64 @@ def _tidy(ws) -> None:
             if isinstance(cell.value, str) and cell.value.startswith("※"):
                 a.wrap_text = False  # 표 아래 안내 문장은 한 줄로 길게 (좁은 A칸에서 세로로 늘어지지 않게)
             cell.alignment = a
+
+
+LEGEND_STYLE = [  # (글, 칸 색) 범례: 칸 색 상자 안에 설명을 넣고 사이를 띄우지 않는다 (12/4)
+    ("앱 자동 입력 (수정 가능)", "FFFFFF"), ("자동 계산", "EDEDED"), ("출력 후 직접 기재", "FFF2CC"),
+]
+LEGEND_WIDTH = 22  # 범례 상자 하나의 너비 (모두 같게)
+
+
+def _legend(ws) -> None:
+    """양식의 '색 상자 + 옆에 설명' 범례(사이 빈칸 있음)를 같은 너비 상자 세 개로 바꾼다."""
+    first = LEGEND_STYLE[0][0]
+    row = next((c.row for r in ws.iter_rows() for c in r if c.value == first), None)
+    if row is None:
+        return
+    for m in list(ws.merged_cells.ranges):
+        if m.min_row <= row <= m.max_row:
+            ws.unmerge_cells(str(m))
+    for cell in ws[row]:
+        cell.value = None
+        cell.fill, cell.border = PatternFill(), Border()
+    side = Side(style="thin", color="808080")
+    col = 1
+    for text, color in LEGEND_STYLE:
+        start, width = col, 0.0
+        while width < LEGEND_WIDTH:
+            width += ws.column_dimensions[get_column_letter(col)].width or 8.43
+            col += 1
+        end = col - 1
+        for c in range(start, end + 1):
+            cell = ws.cell(row, c)
+            cell.fill = PatternFill("solid", fgColor=color)
+            cell.border = Border(top=side, bottom=side, left=side if c == start else None, right=side if c == end else None)
+        if end > start:
+            ws.merge_cells(start_row=row, start_column=start, end_row=row, end_column=end)
+        head = ws.cell(row, start, text)
+        head.font = Font(name="맑은 고딕", size=9)
+        head.alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[row].height = 20
+
+
+def _note_anchor(ws, cell, width_px: int = 260) -> str:
+    """메모 상자 위치·크기 (VML Anchor). 칸 오른쪽, 같은 줄 위쪽부터 글 길이만큼만 (12/4: 너무 크고 틀 고정에 잘림)."""
+    text = cell.comment.text if cell.comment else ""
+    per_line = max(int(width_px / 12), 1)  # 9pt 한글 한 글자 약 12px
+    height_px = (-(-len(text) // per_line)) * 16 + 12
+    col_px = lambda c: int((ws.column_dimensions[get_column_letter(c + 1)].width or 8.43) * 7 + 5)
+    row_px = lambda r: int((ws.row_dimensions[r + 1].height or 15) * 96 / 72)
+    left_col, left_off = cell.column, 8  # 0부터 센 번호로 칸 바로 오른쪽
+    c, remain = left_col, width_px + left_off
+    while remain > col_px(c):
+        remain -= col_px(c)
+        c += 1
+    top_row = cell.row - 1
+    r, rest = top_row, height_px + 2
+    while rest > row_px(r):
+        rest -= row_px(r)
+        r += 1
+    return f"{left_col}, {left_off}, {top_row}, 2, {c}, {remain}, {r}, {rest}"
 
 
 def _task_name(task: str) -> str:
@@ -223,7 +287,7 @@ def _basic_info(ws, site: dict | None, rows: list[dict], today: date, interviews
     fit_rows(ws, range(4, 13))
 
 
-FOUND_PHOTO_BOX = (130, 78)  # 위험성평가표 '찾은 경로' 칸에 넣는 사진 크기 (12/4)
+FOUND_PHOTO_MAX_H = 110  # 위험성평가표 '찾은 경로' 칸 사진 최대 높이 (픽셀). 너비는 칸에 꽉 차게 (12/4)
 
 
 def _found_photos(ws, rows: list[dict], photos: list | None) -> None:
@@ -235,15 +299,15 @@ def _found_photos(ws, rows: list[dict], photos: list | None) -> None:
         n, number = 5 + i, int(r.get("사진번호") or 0)
         if not 1 <= number <= len(photos):
             continue
+        col_px = ws.column_dimensions["C"].width * 7 + 5
         try:
-            picture = _small_photo(photos[number - 1], FOUND_PHOTO_BOX)
+            picture = _small_photo(photos[number - 1], (int(col_px) - 10, FOUND_PHOTO_MAX_H))
         except Exception:
             continue
         cell = ws[f"C{n}"]
         cell.value = f"사진 {number}"
         cell.alignment = Alignment(horizontal="center", vertical="bottom", wrap_text=True)
-        ws.row_dimensions[n].height = max(ws.row_dimensions[n].height or 0, picture.height * 72 / 96 + 22)
-        col_px = ws.column_dimensions["C"].width * 7 + 5
+        ws.row_dimensions[n].height = max(ws.row_dimensions[n].height or 0, (picture.height + 26) * 72 / 96)
         picture.anchor = OneCellAnchor(
             _from=AnchorMarker(col=2, colOff=pixels_to_EMU(int(max((col_px - picture.width) / 2, 0))),
                                row=n - 1, rowOff=pixels_to_EMU(5)),
@@ -345,8 +409,10 @@ def _photo_columns(ws, targets: list[dict], photos: list | None, extra: int = 0)
         number = int(r.get("사진번호") or 0)
         if photos and 1 <= number <= len(photos):
             try:
-                picture = _small_photo(photos[number - 1])
                 ws.row_dimensions[n].height = max(ws.row_dimensions[n].height or 0, PHOTO_ROW_HEIGHT)
+                col_px = ws.column_dimensions[PHOTO_COLS[0]].width * 7 + 5
+                row_px = ws.row_dimensions[n].height * 96 / 72
+                picture = _small_photo(photos[number - 1], (int(col_px) - 8, int(row_px) - 8))  # 칸에 맞게 (12/4)
                 _center_in_cell(ws, picture, PHOTO_COLS[0], n)
             except Exception:  # 사진을 못 읽으면 글로만 안내
                 before.value = f"5단계 사진 {number}"
@@ -456,8 +522,9 @@ def _add_cached_values(sheet_xml: str, values: dict) -> str:
     return _FORMULA_CELL.sub(put, sheet_xml)
 
 
-def _place_note(vml: str) -> str:
-    """메모 상자를 그 칸 바로 오른쪽 위에 뜨게 한다 (원래는 시트 맨 왼쪽에 떠서 긴 선이 생겼음)."""
+def _place_note(vml: str, anchors: dict) -> str:
+    """메모 상자를 칸 오른쪽에 글 길이에 맞는 크기로 뜨게 한다 (원래는 시트 맨 왼쪽에 떠서 긴 선이 생겼음).
+    anchors: {(줄, 칸) 0부터: "Anchor 값"} — build_report가 칸 너비·줄 높이로 계산해 둔다."""
     # 엑셀은 Anchor(상자 위치)를 정해진 순서(SizeWithCells 바로 뒤)에 있을 때만 읽는다
     def anchor(m):
         block = re.sub(r"<ns2:Anchor>.*?</ns2:Anchor>", "", m.group(0))
@@ -465,13 +532,12 @@ def _place_note(vml: str) -> str:
         if not pos:
             return m.group(0)
         row, col = int(pos.group(1)), int(pos.group(2))
-        top = max(row - 1, 0)
-        a = f"<ns2:Anchor>{col + 1}, 15, {top}, 2, {col + 3}, 15, {top + 4}, 4</ns2:Anchor>"
-        return re.sub(r"(<ns2:SizeWithCells\s*/>)", r"\1" + a, block, count=1)
+        a = anchors.get((row, col)) or f"{col + 1}, 15, {row}, 2, {col + 4}, 15, {row + 3}, 4"
+        return re.sub(r"(<ns2:SizeWithCells\s*/>)", r"\1" + f"<ns2:Anchor>{a}</ns2:Anchor>", block, count=1)
     return re.sub(r"<ns2:ClientData[^>]*>.*?</ns2:ClientData>", anchor, vml, flags=re.S)
 
 
-def _finish_file(data: bytes, sheet_names: list[str], cached: dict) -> bytes:
+def _finish_file(data: bytes, sheet_names: list[str], cached: dict, anchors: dict | None = None) -> bytes:
     """저장한 엑셀 파일 안을 조금 손본다: 수식 결과 미리 넣기, 메모 위치."""
     src = zipfile.ZipFile(BytesIO(data))
     out = BytesIO()
@@ -484,7 +550,7 @@ def _finish_file(data: bytes, sheet_names: list[str], cached: dict) -> bytes:
                 if cached.get(name):
                     content = _add_cached_values(content.decode("utf-8"), cached[name]).encode("utf-8")
             elif item.filename.startswith("xl/drawings/") and item.filename.endswith(".vml"):
-                content = _place_note(content.decode("utf-8")).encode("utf-8")
+                content = _place_note(content.decode("utf-8"), anchors or {}).encode("utf-8")
             dst.writestr(item, content)
     return out.getvalue()
 
@@ -521,9 +587,15 @@ def build_report(result: dict, site: dict | None = None, today: date | None = No
     _color_levels(wb["감소대책 실행계획"], ["C5:C60", "H5:H60"])
     _color_levels(wb["판정기준"], ["B5:D7"])
     CS.add_to_report(wb, checklist, site, today)
+    anchors = {}
     for ws in wb.worksheets:
         _tidy(ws)  # 마지막에 한 번 더: 나중에 채운 칸도 위아래 가운데
+        _legend(ws)
+        for row in ws.iter_rows():
+            for cell in row:
+                if cell.comment:
+                    anchors[(cell.row - 1, cell.column - 1)] = _note_anchor(ws, cell)
     wb.calculation.fullCalcOnLoad = True  # 엑셀이 열 때 수식을 다시 계산
     out = BytesIO()
     wb.save(out)
-    return _finish_file(out.getvalue(), wb.sheetnames, cached)
+    return _finish_file(out.getvalue(), wb.sheetnames, cached, anchors)
