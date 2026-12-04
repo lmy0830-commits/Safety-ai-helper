@@ -45,9 +45,12 @@ PAGES = {
     "평가 뒤 현장 관리": [
         st.Page("pages/7_조치.py", title="조치 관리", url_path="actions", icon=":material/build:"),
         st.Page("pages/8_TBM.py", title="TBM 일지", url_path="tbm", icon=":material/groups:"),
+        st.Page("pages/10_근로자제보.py", title="근로자 제보 · QR", url_path="inbox", icon=":material/campaign:"),
         st.Page("pages/9_설정백업.py", title="설정 · 백업", url_path="settings", icon=":material/settings:"),
     ],
 }
+# 근로자가 QR로 들어오면(주소 끝 ?w=현장코드) 메뉴 없이 이 화면만 보여준다 (12/4, #113)
+WORKER = st.Page("pages/11_근로자화면.py", title="오늘 안전", url_path="worker")
 
 # 왼쪽 메뉴를 좁혀도 아래 이름이 한 줄에 다 들어가는 너비까지만 줄어들게 한다 (11/28)
 st.html(
@@ -59,6 +62,11 @@ st.html(
     # 메뉴 묶음 이름(위험성평가 6단계 / 평가 뒤 현장 관리)을 굵게 (12/3)
     " [data-testid='stNavSectionHeader'] p { font-weight: 700; }</style>"
 )
+if st.query_params.get("w"):  # 근로자 QR 화면: 왼쪽 메뉴와 이 브라우저 기록 없이 이 화면만
+    st.html("<style>[data-testid='stSidebar'],[data-testid='stSidebarCollapsedControl'],"
+            "[data-testid='stExpandSidebarButton']{display:none!important}</style>")
+    st.navigation([WORKER], position="hidden").run()
+    st.stop()
 st.sidebar.caption("AI 사업장 위험성평가 도우미")
 FA.sync()  # 이 브라우저에 넣어 둔 조치·TBM 기록 읽기·쓰기 (#113)
 if st.session_state.get("_toast"):
