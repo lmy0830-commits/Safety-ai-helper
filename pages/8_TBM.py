@@ -2,8 +2,9 @@
 
 오늘 작업과 조심할 것을 적는다. 조심할 것은 남은 조치(위험성평가 결과)에서 골라 넣을 수 있다.
 현장 코드(QR)를 만들었으면 근로자가 휴대폰으로 오늘 조심할 것을 보고 '확인했어요'를 누를 수 있다.
-현장 코드가 있으면 오늘 일지를 저장할 때 AI가 근로자 화면 국기 6개 언어로 한 번에 번역해 둔다 (12/5, AI 횟수 1번).
-근로자가 자기 언어를 국기로 고르므로 관리자는 언어를 고르지 않는다. 내용이 그대로면 다시 번역하지 않는다.
+현장 코드가 있으면 오늘 일지 저장 버튼이 '한국어로만 저장'(AI 안 씀)과 '다른 언어로도 저장'으로 나뉜다 (12/5).
+'다른 언어로도 저장'은 근로자 화면 국기 6개 언어로 한 번에 번역한다 (AI 횟수 1번, 내용이 그대로면 다시 안 함).
+근로자가 자기 언어를 국기로 고르므로 관리자는 언어를 고르지 않는다.
 """
 
 import importlib
@@ -50,20 +51,31 @@ cautions = picked + [line.strip() for line in typed.splitlines() if line.strip()
 
 workers = st.number_input("참석 인원 (명)", min_value=0, max_value=999, value=int(saved.get("count", 0)),
                           key=f"tbm_count_{key}", help="이름은 적지 않아요. 서명은 종이 참여 명단에 받아요.")
-# 근로자 화면(QR)용 번역: 오늘 일지이고 현장 코드가 있을 때만, 저장할 때 한 번에 (12/5)
+# 근로자 화면(QR)용 번역: 오늘 일지이고 현장 코드가 있을 때만 저장 버튼이 둘로 나뉜다 (12/5)
+# '한국어로만 저장'은 AI를 쓰지 않고, '다른 언어로도 저장'은 국기 6개 언어로 한 번에 번역한다 (AI 1번)
 show_workers = bool(data["siteCode"]) and key == FA.today().isoformat()
+src = [work.strip()] + cautions  # 첫 줄은 오늘 작업, 나머지는 조심할 것
+has_trans = bool(saved.get("translations")) and saved.get("src") == src  # 이 내용으로 이미 번역해 둠
 if show_workers:
-    st.caption("저장하면 근로자 화면에서 국기를 눌러 볼 수 있게 AI가 영어·베트남어·중국어·태국어·우즈베크어·일본어로 번역해 둬요. "
-               "내용이 바뀌었을 때만 AI 사용 횟수 1번을 써요. AI 번역이라 참고용이에요.")
+    st.caption("외국인 근로자가 있으면 '다른 언어로도 저장'을 눌러 주세요. 근로자 화면에서 국기를 누르면 "
+               "영어·베트남어·중국어·태국어·우즈베크어·일본어로 보여요. AI 사용 횟수 1번을 쓰고, AI 번역이라 참고용이에요."
+               + (" 지금 내용은 이미 번역해 둬서 다시 저장해도 횟수를 쓰지 않아요." if has_trans else ""))
+    left, right = st.columns(2)
+    ko_only = left.button("한국어로만 저장", width="stretch", key=f"tbm_save_ko_{key}")
+    with_trans = right.button("다른 언어로도 저장", type="primary", width="stretch", key=f"tbm_save_all_{key}",
+                              icon=":material/translate:")
+else:
+    ko_only = st.button("저장", type="primary", width="stretch", key=f"tbm_save_{key}")
+    with_trans = False
 
-if st.button("저장", type="primary", width="stretch", key=f"tbm_save_{key}"):
+if ko_only or with_trans:
     if not work.strip() and not cautions:
         st.warning("오늘 작업이나 조심할 것을 하나 이상 적어 주세요.")
     else:
-        src = [work.strip()] + cautions  # 첫 줄은 오늘 작업, 나머지는 조심할 것
-        translations = saved.get("translations", {}) if saved.get("src") == src else {}
-        note = ""
-        if show_workers and cautions and not translations:
+        translations, note = {}, ""
+        if with_trans and has_trans:
+            translations = saved["translations"]  # 내용이 그대로면 다시 번역하지 않는다
+        elif with_trans and cautions:
             try:
                 with st.spinner("근로자 화면용으로 번역하는 중이에요…"):
                     done = AI.translate_all(src)
