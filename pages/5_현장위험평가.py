@@ -871,7 +871,8 @@ if original:
                 "낮음(하)은 허용 가능이에요. 위험성은 안전조치 상태와 다치면으로 정해요 (3단계 판단법)."
             )
             if strict():
-                st.caption("설정 · 백업에서 '엄격하게 판정하기'를 켜서 엄격 기준으로 판정했어요.")
+                st.caption("⚠️ 설정 · 백업에서 '엄격하게 판정하기'를 켜서, 고용노동부 3단계 판단법보다 네 칸을 "
+                           "한 단계 높게 보는 우리 앱의 엄격 기준으로 판정했어요. 고용노동부 기준과 다를 수 있어요.")
             with st.expander("판정 기준 표 보기"):
                 st.table(
                     pd.DataFrame(
@@ -880,7 +881,7 @@ if original:
                     )
                 )
                 st.caption("출처: 고용노동부 「새로운 위험성평가 안내서」(2023) 3단계 판단법, 우리 팀 판정 기준"
-                           + (" (엄격 기준)" if strict() else ""))
+                           + (". 엄격 기준은 이 판단법에 없는, 우리 팀이 네 칸을 한 단계 높인 표예요." if strict() else ""))
             with st.expander("자세히 보기 (보고서에 들어갈 칸)"):
                 detail = pd.DataFrame(final_rows).drop(
                     columns=["관련체크리스트_id", "판단 이유 고침", "현장 확인 대상", "확인 질문", "확인 위치"], errors="ignore"
