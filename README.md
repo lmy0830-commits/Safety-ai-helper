@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/readme/logo.png" width="460" alt="AHCHA! AI 사업장 위험성평가 도우미">
+<img src="assets/readme/logo.png" width="320" alt="AHCHA! AI 사업장 위험성평가 도우미">
 
 ### 아차 하기 전에, AI 위험성평가 도우미
 
