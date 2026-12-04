@@ -34,7 +34,7 @@ from ai import other_laws as OL
 from pages.rerun_confirm import confirm_rerun
 
 # AI 지시문 파일 (이슈 #15: ai/프롬프트/에 저장)
-RISK_PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / "위험평가_v3.md"  # v1·v2는 비교용으로 남김 (v3: #58)
+RISK_PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / "위험평가_v4.md"  # v1~v3은 비교용으로 남김 (v3: #58, v4: 12/4 화학·중독 예시, 엄격 기준)
 # 정확도 측정 도구가 이전 지시문과 비교할 때만 바꿔 쓴다 (tools/정확도측정.py --prompt). 배포 앱에서는 쓰지 않음
 if os.getenv("RISK_PROMPT_FILE"):
     RISK_PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / os.environ["RISK_PROMPT_FILE"]
@@ -134,6 +134,8 @@ def build_request_text(
     if site:
         tasks = "\n".join(f"- {t}" for t in TK.task_lines(site))  # 1단계에서 자세히 적은 내용까지 (12/1)
         parts.append(f"[사업장 정보]\n- 업종: {site.get('업종', '')}\n[주요 작업]\n{tasks}")
+        if J.is_strict(site):  # 1단계 '엄격하게 판정하기' (12/4): 다치면이 애매하면 더 심한 쪽 (지시문 v4)
+            parts.append("[판정 기준: 엄격] 이 사업장은 독성·화학물질, 고압가스, 위험한 기계처럼 사고가 나면 크게 다치는 것을 다룹니다.")
     if interviews:
         parts.append("[근로자 청취] (기록번호 (직군) [아차사고] 내용)\n" + IV.for_ai(interviews))
     if checklist:
