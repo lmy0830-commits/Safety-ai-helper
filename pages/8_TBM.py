@@ -58,12 +58,13 @@ src = [work.strip()] + cautions  # 첫 줄은 오늘 작업, 나머지는 조심
 has_trans = bool(saved.get("translations")) and saved.get("src") == src  # 이 내용으로 이미 번역해 둠
 if show_workers:
     st.caption("외국인 근로자가 있으면 '다른 언어로도 저장'을 눌러 주세요. 근로자 화면에서 국기를 누르면 "
-               "영어·베트남어·중국어·태국어·우즈베크어·일본어로 보여요. AI 사용 횟수 1번을 쓰고, AI 번역이라 참고용이에요."
-               + (" 지금 내용은 이미 번역해 둬서 다시 저장해도 횟수를 쓰지 않아요." if has_trans else ""))
+               "영어·베트남어·중국어·태국어·우즈베크어·일본어로 보여요. AI 번역이라 참고용이에요.")
     left, right = st.columns(2)
     ko_only = left.button("한국어로만 저장", width="stretch", key=f"tbm_save_ko_{key}")
     with_trans = right.button("다른 언어로도 저장", type="primary", width="stretch", key=f"tbm_save_all_{key}",
                               icon=":material/translate:")
+    right.caption("이미 번역해 둔 내용이라 AI 사용 횟수가 차감되지 않아요" if has_trans
+                  else "누르면 AI 사용 횟수 1번이 차감돼요")
 else:
     ko_only = st.button("저장", type="primary", width="stretch", key=f"tbm_save_{key}")
     with_trans = False
