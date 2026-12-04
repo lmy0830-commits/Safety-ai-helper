@@ -13,6 +13,16 @@ import fieldapp as FA  # 평가 마치기 (#113)
 
 from ai import judgment as J
 from ai.common import logger
+import importlib
+import inspect
+
+import report.checklist_sheet
+import report.excel
+
+# 배포 서버가 예전 report/excel.py를 기억하고 있으면 새로 읽는다 (12/5, "kind" 오류)
+if "kind" not in inspect.signature(report.excel.build_report).parameters:
+    importlib.reload(report.checklist_sheet)
+    importlib.reload(report.excel)
 from report.excel import build_report
 
 st.set_page_config(page_title="6단계 보고서 다운로드", layout="centered")
