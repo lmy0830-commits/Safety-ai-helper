@@ -29,8 +29,8 @@ def write_checklist(ws, checklist: list[dict], site: dict | None, today: date | 
     ws["A1"] = "점검 체크리스트"
     ws["A1"].font = Font(name=FONT, size=14, bold=True)
     ws["A2"] = (
-        "현장에서 항목마다 적합·부적합·해당없음 중 하나에 표시하고, 부적합이면 무엇이 문제인지 메모에 적어 주세요."
-        if blank else "4단계에서 고른 점검 결과예요. 아직 고르지 않은 항목은 결과가 비어 있어요."
+        "현장에서 항목별로 적합·부적합·해당없음 중 하나에 표시하고, 부적합인 경우 문제 내용을 메모란에 기재합니다."
+        if blank else "현장 점검(4단계)에서 선택한 결과입니다. 결과가 비어 있는 항목은 아직 점검하지 않은 항목입니다."
     )
     ws["A2"].font = Font(name=FONT, size=9, color="595959")
     info = [
@@ -70,16 +70,18 @@ def write_checklist(ws, checklist: list[dict], site: dict | None, today: date | 
                 cell.fill = HAND_FILL
         if result == "부적합":
             ws.cell(row=r, column=4).font = Font(name=FONT, size=10, bold=True, color="C00000")
-        ws.row_dimensions[r].height = 36
+        units = max(sum(1.8 if ord(ch) > 0x2E80 else 1.0 for ch in str(v)) / (COLUMNS[c - 1][1] - 1)
+                    for c, v in enumerate(values, start=1))
+        ws.row_dimensions[r].height = max(36, -(-units // 1) * 14 + 8)  # 긴 항목·근거도 다 보이게 (12/4)
     if rows:
         last = TABLE_ROW + len(rows)
         check = DataValidation(type="list", formula1='"' + ",".join(RESULTS) + '"', allow_blank=True)
-        check.error, check.prompt = "적합, 부적합, 해당없음 중에서 골라 주세요.", "적합·부적합·해당없음"
+        check.error, check.prompt = "적합, 부적합, 해당없음 중에서 선택합니다.", "적합·부적합·해당없음"
         ws.add_data_validation(check)
         check.add(f"D{TABLE_ROW + 1}:D{last}")
         # 근거가 빈 항목이 있을 때만 안내 (다 붙어 있으면 필요 없는 말이라 뺌)
         if any(not item.get("근거") for item in rows):
-            note = ws.cell(row=last + 2, column=1, value="근거가 '앱 목록에 없음'이어도 법 근거가 없다는 뜻은 아니에요. 국가법령정보센터에서 확인해 주세요.")
+            note = ws.cell(row=last + 2, column=1, value="※ 근거가 '앱 목록에 없음'인 항목도 관련 법령이 없다는 뜻은 아닙니다. 국가법령정보센터에서 확인하십시오.")
             note.font = Font(name=FONT, size=9, color="595959")
     # 인쇄: A4 세로, 가로 한 장에 맞춤, 표 머리글 매 쪽 반복
     ws.page_setup.paperSize = ws.PAPERSIZE_A4

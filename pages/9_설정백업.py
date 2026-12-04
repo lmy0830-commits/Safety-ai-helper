@@ -5,6 +5,7 @@
 사업장 이름 칸은 근로자 제보 · QR 화면(pages/10_근로자제보.py)에 두었다 (12/4).
 """
 
+import copy
 import json
 
 import streamlit as st
@@ -45,13 +46,19 @@ st.download_button("백업 파일 받기", backup.encode("utf-8"), file_name=f"A
                    mime="application/json", width="stretch", on_click="ignore", icon=":material/download:")
 st.caption(f"평가 기록 {len(data['records'])}개 · 조치 {len(data['actions'])}개 · TBM {len(data['tbm'])}개가 들어가요.")
 up = st.file_uploader("백업 파일 불러오기", type=["json"], help="지금 이 브라우저의 기록을 백업 파일 내용으로 바꿔요.")
+st.caption("백업 파일에는 평가를 마친 기록·조치·TBM 일지가 들어가요. 작성 중이던 1~6단계 입력 칸은 들어가지 않아요. "
+           "'모두 지우기'를 눌러도 이미 받아 둔 백업 파일은 그대로 남아요.")
 if up and st.button("이 백업으로 바꾸기", width="stretch"):
     try:
         loaded = json.loads(up.getvalue().decode("utf-8"))
         fresh = FA.empty()
         fresh.update({k: v for k, v in loaded.items() if k in fresh and k not in ("siteCode", "siteToken")})
         st.session_state["_app"] = fresh
-        st.session_state["_toast"] = "백업을 불러왔어요"
+        # 12/4 테스트: 백업에는 평가 기록·조치·TBM만 있어 1단계가 비어 보였다 → 마지막 평가의 사업장 정보를 채워 둔다
+        recs = fresh.get("records") or []
+        if not st.session_state.get("사업장") and recs and recs[0].get("site"):
+            st.session_state["사업장"] = copy.deepcopy(recs[0]["site"])
+        st.session_state["_toast"] = "백업을 불러왔어요. 평가 기록·조치·TBM과 마지막 사업장 정보가 돌아왔어요"
         st.rerun()
     except (ValueError, AttributeError):
         st.warning("백업 파일을 읽지 못했어요. 이 앱에서 받은 백업 파일인지 확인해 주세요.")
