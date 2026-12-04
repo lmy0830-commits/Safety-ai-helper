@@ -5,9 +5,13 @@
 (메뉴를 직접 만들기 때문에 pages/ 폴더를 자동으로 읽지 않는다)
 """
 
+import importlib
+
 import streamlit as st
 
 import fieldapp as FA  # 조치·TBM 기록을 이 브라우저에 저장 (평가 뒤 현장 관리, #113)
+if not hasattr(FA, "strict_on"):  # 배포 서버가 예전 fieldapp.py를 기억하고 있으면 새로 읽는다 (12/4, #122 뒤 설정 화면 오류)
+    FA = importlib.reload(FA)
 
 # 프로젝트 이름 AHCHA!(아차) (#98, #100): 브라우저 탭 제목·아이콘, 왼쪽 메뉴 맨 위 로고
 st.set_page_config(page_title="AHCHA! 아차 · AI 위험성평가 도우미", page_icon="assets/logo/favicon.png", layout="centered")
