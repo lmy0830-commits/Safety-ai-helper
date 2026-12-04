@@ -227,12 +227,17 @@ def _pick(value, allowed: list[str], default: str) -> str:
     return value if value in allowed else default
 
 
+def strict() -> bool:
+    """1단계에서 '엄격하게 판정하기'를 켰는지 (12/4)"""
+    return J.is_strict(st.session_state.get("사업장"))
+
+
 def apply_judgment(row: dict) -> dict:
     """안전조치 상태·다치면으로 판정, 허용 여부, 개선 후 위험성을 다시 계산한다. (사람이 고쳤을 때도 이걸 쓴다)"""
-    level = J.judge(row["안전조치 상태"], row["다치면"])
+    level = J.judge(row["안전조치 상태"], row["다치면"], strict())
     row["판정"] = level
     row["허용 여부"] = J.allowance_for(level)
-    row["개선 후 위험성"] = J.judge(row["개선 후 안전조치 상태"], row["다치면"])
+    row["개선 후 위험성"] = J.judge(row["개선 후 안전조치 상태"], row["다치면"], strict())
     return row
 
 
@@ -487,7 +492,7 @@ def base_rows() -> list[dict]:
     original = st.session_state.get("위험평가_원본")
     if not original:
         return []
-    return FC.resolve(original["위험요인"], st.session_state.get("체크리스트"), field_answers())
+    return FC.resolve(original["위험요인"], st.session_state.get("체크리스트"), field_answers(), strict())
 
 
 # ---------------- 구역 카드 (12/1: 구역마다 이름·작업 상황·사진, 버튼은 하나) ----------------
@@ -862,14 +867,17 @@ if original:
                 "높음(상)은 허용 불가로 바로 개선, 중간(중)은 허용 불가로 7일 이내 개선, "
                 "낮음(하)은 허용 가능이에요. 위험성은 안전조치 상태와 다치면으로 정해요 (3단계 판단법)."
             )
+            if strict():
+                st.caption("1단계에서 '엄격하게 판정하기'를 켜서 엄격 기준으로 판정했어요.")
             with st.expander("판정 기준 표 보기"):
                 st.table(
                     pd.DataFrame(
-                        {sev: [J.display_name(J.MATRIX[state][sev]) for state in J.SAFETY_STATES] for sev in J.SEVERITIES},
+                        {sev: [J.display_name(J.table(strict())[state][sev]) for state in J.SAFETY_STATES] for sev in J.SEVERITIES},
                         index=pd.Index(J.SAFETY_STATES, name="안전조치 \\ 다치면"),
                     )
                 )
-                st.caption("출처: 고용노동부 「새로운 위험성평가 안내서」(2023) 3단계 판단법, 우리 팀 판정 기준")
+                st.caption("출처: 고용노동부 「새로운 위험성평가 안내서」(2023) 3단계 판단법, 우리 팀 판정 기준"
+                           + (" (엄격 기준)" if strict() else ""))
             with st.expander("자세히 보기 (보고서에 들어갈 칸)"):
                 detail = pd.DataFrame(final_rows).drop(
                     columns=["관련체크리스트_id", "판단 이유 고침", "현장 확인 대상", "확인 질문", "확인 위치"], errors="ignore"

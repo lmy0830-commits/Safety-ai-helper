@@ -191,7 +191,8 @@ def _photo_columns(ws, targets: list[dict], photos: list | None) -> None:
             before.value = "사진 없음"
 
 
-def _action_plan(ws, rows: list[dict], today: date, cached: dict, photos: list | None = None) -> None:
+def _action_plan(ws, rows: list[dict], today: date, cached: dict, photos: list | None = None,
+                 strict: bool = False) -> None:
     targets = [r for r in rows if r["판정"] in ("상", "중")]  # 허용 불가만
     b = lambda n: f'=IFERROR(INDEX(위험성평가표!$E$5:$E$60,MATCH(A{n},위험성평가표!$A$5:$A$60,0)),"")'
     c = lambda n: f'=IFERROR(INDEX(위험성평가표!$J$5:$J$60,MATCH(A{n},위험성평가표!$A$5:$A$60,0)),"")'
@@ -208,7 +209,7 @@ def _action_plan(ws, rows: list[dict], today: date, cached: dict, photos: list |
         n = 5 + i
         cached[f"B{n}"] = r["내용"]
         cached[f"C{n}"] = r["판정"]
-        cached[f"H{n}"] = J.judge(r["개선 후 안전조치 상태"], r["다치면"])
+        cached[f"H{n}"] = J.judge(r["개선 후 안전조치 상태"], r["다치면"], strict)
         due = today if r["판정"] == "상" else date.fromordinal(today.toordinal() + 7)
         cached[f"I{n}"] = (due - date(1899, 12, 30)).days  # 엑셀 날짜 숫자
     for k in range(EXTRA_ROWS):
@@ -236,13 +237,19 @@ def _interview(ws, interviews: list | None, rows: list[dict]) -> None:
     _fill_table(ws, 5, 5, lines)
 
 
-def _criteria(ws) -> None:
-    """판정기준 3×3 표를 앱의 표(ai/judgment.py)와 똑같이 쓴다 (#51로 한 칸이 바뀌어도 맞게)."""
+def _criteria(ws, strict: bool = False) -> None:
+    """판정기준 3×3 표를 앱의 표(ai/judgment.py)와 똑같이 쓴다 (#51로 한 칸이 바뀌어도 맞게).
+    엄격 기준이면 엄격 표를 쓰고, 표 위(A3)에 엄격 기준을 썼다고 적는다 (12/4)."""
+    matrix = J.table(strict)
     for i, state in enumerate(J.SAFETY_STATES):
         ws.cell(5 + i, 1).value = state
         for k, sev in enumerate(J.SEVERITIES):
             ws.cell(4, 2 + k).value = sev
-            ws.cell(5 + i, 2 + k).value = J.MATRIX[state][sev]
+            ws.cell(5 + i, 2 + k).value = matrix[state][sev]
+    if strict:
+        ws["A3"] = ("이 평가는 엄격 기준을 썼습니다. 독성·화학물질, 고압가스, 위험한 기계 등 사고가 나면 크게 다치는 것을 "
+                    "다루는 사업장이라, 기본 기준보다 네 칸을 한 단계 높게 판단합니다.")
+        ws["B12"] = "안전조치가 잘 되어 있고 사망·장애 위험이 아님 (엄격 기준)"
 
 
 def _color_levels(ws, ranges: list[str]) -> None:
@@ -325,8 +332,9 @@ def build_report(result: dict, site: dict | None = None, today: date | None = No
     _basic_info(wb["기본정보"], site, rows, today, interviews)
     _interview(wb["근로자 청취"], interviews, rows)
     _risk_table(wb["위험성평가표"], rows, cached["위험성평가표"])
-    _action_plan(wb["감소대책 실행계획"], rows, today, cached["감소대책 실행계획"], photos)
-    _criteria(wb["판정기준"])
+    strict = J.is_strict(site)
+    _action_plan(wb["감소대책 실행계획"], rows, today, cached["감소대책 실행계획"], photos, strict)
+    _criteria(wb["판정기준"], strict)
     _color_levels(wb["위험성평가표"], ["J5:J60", "M5:M60"])
     _color_levels(wb["감소대책 실행계획"], ["C5:C60", "H5:H60"])
     _color_levels(wb["판정기준"], ["B5:D7"])
