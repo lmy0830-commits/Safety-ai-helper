@@ -8,6 +8,7 @@
 
 import streamlit as st
 
+import fieldapp as FA
 from ai import interview as IV
 from ai import tasks as TK
 from ai.checklist import list_industries
@@ -164,6 +165,8 @@ else:
 
 # ---------------- 저장하고 다음으로 ----------------
 st.divider()
+if FA.strict_on():  # 12/4: 설정 · 백업에서 켜 둔 판정 기준
+    st.caption("설정 · 백업에서 '엄격하게 판정하기'를 켜 두었어요. 5단계에서 위험성을 더 높게 판정해요.")
 if st.button("다음: 관련 법령 보기", type="primary", width="stretch"):
     detail_rows = TK.clean_rows(st.session_state["작업_입력"])
     if not detail_rows:

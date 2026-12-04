@@ -67,9 +67,10 @@ def needs_check(state: str, severity: str, flagged: bool) -> bool:
     return bool(flagged) and state == "없음" and severity in CHECK_SEVERITIES
 
 
-def resolve(rows: list[dict], checklist: list | None, answers: dict | None) -> list[dict]:
+def resolve(rows: list[dict], checklist: list | None, answers: dict | None, strict: bool = False) -> list[dict]:
     """AI 결과(원본)에 4단계 결과와 현장 확인 답을 적용한 새 목록을 돌려준다. 원본은 그대로 둔다.
     answers: {위험요인 번호: "있음"/"없음"/"모름"}
+    strict: 1단계에서 엄격 기준을 켰으면 True (ai/judgment.py의 STRICT_MATRIX)
     판단 이유 뒤에 무엇으로 정했는지 붙인다 (엑셀 양식은 그대로, #59와 같은 방식)."""
     by_id = {item.get("id"): item for item in checklist or [] if item.get("id")}
     answers = answers or {}
@@ -108,10 +109,10 @@ def resolve(rows: list[dict], checklist: list | None, answers: dict | None) -> l
         if notes:
             row["판단 이유"] = f"{row['판단 이유']} ({'; '.join(notes)})"
 
-        level = J.judge(row["안전조치 상태"], row["다치면"])
+        level = J.judge(row["안전조치 상태"], row["다치면"], strict)
         row["판정"] = level
         row["허용 여부"] = J.allowance_for(level)
-        row["개선 후 위험성"] = J.judge(row["개선 후 안전조치 상태"], row["다치면"])
+        row["개선 후 위험성"] = J.judge(row["개선 후 안전조치 상태"], row["다치면"], strict)
         # 4단계 결과·현장 확인 답은 사람이 확인한 것이라, '판정 고치기' 전 기준값으로 삼는다
         row["AI 원안 위험성"] = level
         out.append(row)
