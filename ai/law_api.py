@@ -123,3 +123,38 @@ def search_laws(query: str, by_text: bool = False, display: int = 100) -> dict: 
 def _day(value) -> str:
     text = str(value or "").strip()
     return f"{text[:4]}-{text[4:6]}-{text[6:8]}" if len(text) == 8 and text.isdigit() else text
+
+
+# ---------------- 법령 개정 자동 확인 (12/4) ----------------
+# 앱의 법령 목록(설정/법령.json)은 ① PM이 확인한 날짜(법령확인일) 기준이다.
+# 하루 한 번 법제처에 "이 법들이 그 날짜 뒤에 개정(공포·시행)됐는지"만 물어본다.
+# 조항 내용을 자동으로 바꾸지는 않는다 (사람이 쓴 요약이 틀어질 수 있어서). 바뀌었으면 화면에 알린다.
+
+def law_dates(name: str) -> dict | None:
+    """법령 이름과 똑같은 현행 법령의 {"공포일자", "시행일자"} (YYYY-MM-DD). 못 찾으면 None.
+    고시(행정규칙)는 법령 검색에 나오지 않아서 None."""
+    params = {"OC": api_key(), "target": "law", "type": "JSON", "query": name, "search": SEARCH_BY_NAME, "display": 20}
+    for item in _find_items(_fetch(params)):
+        if str(item.get("법령명한글") or "").strip() == name:
+            return {"공포일자": _day(item.get("공포일자")), "시행일자": _day(item.get("시행일자"))}
+    return None
+
+
+def check_updates(names: list[str], since: str) -> dict:
+    """{"확인": [이름…], "바뀜": [{"이름", "공포일자", "시행일자"}…], "못함": [이름…]}
+    since(법령확인일, YYYY-MM-DD) 뒤에 공포되거나 시행된 법을 '바뀜'에 넣는다."""
+    if not has_key():
+        raise LawApiError("법령 검색 기능이 아직 연결되지 않았어요.")
+    out = {"확인": [], "바뀜": [], "못함": []}
+    for name in names:
+        try:
+            dates = law_dates(name)
+        except Exception:  # 법제처가 느리거나 응답이 이상하면 그 법만 건너뛴다
+            dates = None
+        if not dates:
+            out["못함"].append(name)
+            continue
+        out["확인"].append(name)
+        if any(d and d > since for d in (dates["공포일자"], dates["시행일자"])):
+            out["바뀜"].append({"이름": name, **dates})
+    return out

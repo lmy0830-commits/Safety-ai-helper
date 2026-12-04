@@ -19,7 +19,7 @@ HEAD_FILL = PatternFill("solid", fgColor="DCE6F1")   # 보고서 양식 머리�
 HAND_FILL = PatternFill("solid", fgColor="FFF2CC")   # 노란색 = 출력 후 손으로 적는 칸 (보고서와 같은 약속)
 THIN = Side(style="thin", color="808080")
 BOX = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
-COLUMNS = [("번호", 6), ("점검 항목", 52), ("근거", 30), ("결과\n(적합·부적합\n·해당없음)", 16), ("메모", 30)]
+COLUMNS = [("번호", 6), ("점검 항목", 52), ("근거", 30), ("결과 (적합·부적합·해당없음)", 28), ("메모", 30)]  # 12/4: 머리글 한 줄
 TABLE_ROW = 6  # 표 머리글 줄
 
 
@@ -46,6 +46,10 @@ def write_checklist(ws, checklist: list[dict], site: dict | None, today: date | 
         head.font, head.fill, head.border = Font(name=FONT, size=10, bold=True), HEAD_FILL, BOX
         cell = ws.cell(row=row, column=col + 1, value=value)
         cell.font, cell.border = Font(name=FONT, size=10), BOX
+        cell.alignment = Alignment(vertical="center", wrap_text=True)
+        units = sum(1.8 if ord(ch) > 0x2E80 else 1.0 for ch in str(value))
+        width = COLUMNS[col][1] - 1  # 값 칸(col+1)의 너비
+        ws.row_dimensions[row].height = max(ws.row_dimensions[row].height or 18, -(-units // width) * 14 + 6)
         if not value:
             cell.fill = HAND_FILL
     for col, (name, width) in enumerate(COLUMNS, start=1):
@@ -54,7 +58,7 @@ def write_checklist(ws, checklist: list[dict], site: dict | None, today: date | 
         cell.fill, cell.border = HEAD_FILL, BOX
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         ws.column_dimensions[cell.column_letter].width = width
-    ws.row_dimensions[TABLE_ROW].height = 46
+    ws.row_dimensions[TABLE_ROW].height = 24
 
     rows = checklist or []
     for i, item in enumerate(rows, start=1):
