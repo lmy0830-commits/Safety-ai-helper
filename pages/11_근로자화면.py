@@ -32,13 +32,12 @@ code = (st.query_params.get("w") or "").strip().upper()
 site = FA.public_site(code)
 day = FA.today()
 tbm = (site["tbm"].get(day.isoformat()) or {}) if site else {}
-done = {c for c in tbm.get("languages", []) if c in (tbm.get("translations") or {})}  # 관리자가 번역해 둔 언어
+trans = tbm.get("translations") or {}  # TBM 일지를 저장할 때 AI가 번역해 둔 것 {언어: {work, texts}}
 
 # 오른쪽 위 국기: 누르면 화면 글자가 그 나라 말로 바뀐다
 st.html(FLAG_CSS)
 with st.container(key="w_flags"):
-    flags = W.ALWAYS + [c for c in W.EXTRA if c in done or c == lang]
-    st.segmented_control("Language", flags, format_func=W.FLAGS.get, label_visibility="collapsed",
+    st.segmented_control("Language", list(W.FLAGS), format_func=W.FLAGS.get, label_visibility="collapsed",
                          key="w_lang")
 
 if not site:
@@ -54,14 +53,12 @@ cautions = tbm.get("cautions") or []
 if not cautions:
     st.info(T("no_tbm"))
 else:
-    if lang != "ko" and lang in done:
-        texts = tbm["translations"][lang]["texts"]
-    else:
-        texts = cautions
-        if lang != "ko":
-            st.caption(T("ko_only"))
+    t = trans.get(lang) if lang != "ko" else None
+    texts, work = (t["texts"], t.get("work")) if t else (cautions, None)
+    if lang != "ko" and not t:
+        st.caption(T("ko_only"))
     if tbm.get("work"):
-        st.caption(f"{T('work')}: {tbm['work']}")
+        st.caption(f"{T('work')}: {work or tbm['work']}")
     ui.rows([{"t": f"{i}. {t}"} for i, t in enumerate(texts, start=1)])
     if st.session_state.get("w_done") == day.isoformat():
         st.success(T("done"))
