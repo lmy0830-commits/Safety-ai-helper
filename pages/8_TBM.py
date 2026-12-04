@@ -83,7 +83,7 @@ if st.button("저장", type="primary", width="stretch", key=f"tbm_save_{key}"):
 if data["siteCode"]:
     st.caption(f"근로자 화면(QR)에서 오늘 '확인했어요'를 누른 사람: {FA.my_attend(key)}명")
 else:
-    st.caption("근로자 휴대폰 화면(QR)은 다음 단계에서 넣을 예정이에요.")
+    st.page_link("pages/10_근로자제보.py", label="근로자가 휴대폰으로 보게 QR 만들기", icon=":material/qr_code_2:")
 
 past = sorted((k for k in data["tbm"] if k != key), reverse=True)[:10]
 if past:
