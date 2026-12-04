@@ -6,6 +6,8 @@
 ai/other_laws.py) → ③ 다른 법령 찾아보기(법제처 Open API 검색)
 """
 
+from datetime import date
+
 import streamlit as st
 
 from ai.common import logger
@@ -147,9 +149,33 @@ if law_api.has_key():
                                 unsafe_allow_html=True)
                 st.caption("검색 결과는 참고용이에요. 입력한 작업에 해당하는지는 원문을 보고 확인해 주세요.")
 
-st.caption(
-    f"법령 자료 확인일: {data.get('법령확인일', '-')} · 최신 조문은 원문 링크에서 꼭 확인해 주세요."
-)
+# 법령 개정 자동 확인 (12/4): 하루 한 번 법제처에 목록의 법이 확인일 뒤에 바뀌었는지 묻는다
+@st.cache_data(ttl=60 * 60 * 24, show_spinner=False)
+def law_updates(names: tuple, since: str, day: str) -> dict:  # day: 날짜가 바뀌면 다시 확인
+    return law_api.check_updates(list(names), since)
+
+
+checked_day = data.get("법령확인일", "-")
+law_names = tuple(dict.fromkeys(
+    row["법령"] for group in [data["공통"], *data["업종별"].values()] for row in group if row.get("법령")
+))
+try:
+    today_text = date.today().isoformat()
+    updates = law_updates(law_names, checked_day, today_text) if law_api.has_key() else None
+except Exception as e:  # 확인을 못 해도 화면은 그대로
+    logger.warning(f"법령 개정 확인 실패 | {type(e).__name__}: {e}")
+    updates = None
+if updates and updates["바뀜"]:
+    changed = ", ".join(f"{u['이름']} (공포 {u['공포일자']}, 시행 {u['시행일자']})" for u in updates["바뀜"])
+    st.warning(f"자료 확인일({checked_day}) 뒤에 개정된 법령이 있어요: {changed}. 해당 조항은 원문 링크에서 최신 내용을 확인해 주세요.")
+if updates and updates["확인"]:
+    st.caption(
+        f"법령 자동 확인: {today_text} · 법령 {len(updates['확인'])}개를 국가법령정보센터 현행 법령과 대조했어요"
+        + ("" if updates["바뀜"] else f" (자료 확인일 {checked_day} 뒤 개정 없음)")
+        + ". 최신 조문은 원문 링크에서 확인해 주세요."
+    )
+else:
+    st.caption(f"법령 자료 확인일: {checked_day} · 최신 조문은 원문 링크에서 꼭 확인해 주세요.")
 
 st.divider()
 if st.button("다음: 체크리스트 만들기", type="primary", width="stretch"):
