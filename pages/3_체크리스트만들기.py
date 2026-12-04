@@ -133,8 +133,11 @@ if checklist is not None:  # 빈 목록([])은 편집에서 항목을 다 지운
         "근거는 2단계 법령 표에 있는 조항에서만 골라요. 앱 목록에 맞는 조항이 없으면 \"앱 목록에 없음\"으로 보여요. 법 근거가 없다는 뜻은 아니니, 2단계 안내의 국가법령정보센터에서 확인해 주세요."
     )
     # 항목 편집 (③ 화면): 스위치를 켜면 표 대신 고치기·지우기·추가 화면이 나온다
-    if st.toggle("항목 편집하기", help="켜면 항목을 고치거나 지우고, 회사에서 쓰는 항목을 더 넣을 수 있어요."):
-        show_checklist_editor(checklist, site["업종"])
+    def finish_editing():
+        st.session_state["편집_스위치"] = False
+
+    if st.toggle("항목 편집하기", key="편집_스위치", help="켜면 항목을 고치거나 지우고, 회사에서 쓰는 항목을 더 넣을 수 있어요."):
+        show_checklist_editor(checklist, site["업종"], site=site, on_done=finish_editing)
     else:
         st.session_state.pop("편집_수정중", None)  # 스위치를 끄면 고치던 것과 되돌리기 안내는 정리
         st.session_state.pop("편집_지운항목", None)

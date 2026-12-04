@@ -68,6 +68,12 @@ st.subheader(f"점검 항목 {len(checklist)}개")
 summary_area = st.empty()  # 몇 개 확인했는지 안내 자리 (항목을 다 그린 뒤 채움)
 st.caption("항목을 고치거나 더 넣으려면 3단계에서 \"항목 편집하기\"를 켜 주세요.")
 
+def clear_result(key: str, row: dict) -> None:
+    """고른 점검 결과를 비운다 (아직 확인 안 한 상태로)"""
+    st.session_state[key] = None
+    row["결과"] = ""
+
+
 # 휴대폰에서도 보기 쉽게 표 대신 항목마다 상자 하나로 보여준다
 for row in checklist:
     number = row["번호"]
@@ -79,15 +85,19 @@ for row in checklist:
 
         # 점검 결과와 메모. 칸 이름(key)에 번호와 항목 글을 함께 넣어 다른 항목과 섞이지 않게 한다
         saved_result = row.get("결과", "")
+        result_key = f"점검_결과_{number}_{row['항목']}"
         result = st.radio(
             f"{number}번 점검 결과",
             RESULTS,
             index=RESULTS.index(saved_result) if saved_result in RESULTS else None,
             horizontal=True,
-            key=f"점검_결과_{number}_{row['항목']}",
+            key=result_key,
             label_visibility="collapsed",
         )
         row["결과"] = result or ""
+        if row["결과"]:  # 12/4: 한 번 고르면 비울 수 없던 것
+            st.button("선택 지우기", key=f"점검_지우기_{number}_{row['항목']}", type="tertiary",
+                      on_click=clear_result, args=(result_key, row))
         memo = st.text_input(
             f"{number}번 메모",
             value=row.get("메모", ""),

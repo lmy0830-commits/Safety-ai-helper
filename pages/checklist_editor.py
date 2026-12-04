@@ -18,11 +18,32 @@
 
 import streamlit as st
 
+from ai import other_laws as OL
 from ai.laws import basis_candidates
 
 MAX_ITEM_LENGTH = 200  # 항목 한 줄에 너무 긴 글이 들어가지 않게
 SOURCE_OWN = "자체"  # 기능설계메모 v2 약속: 출처는 "AI생성" 또는 "자체"
 NO_BASIS = "근거 없음"
+DIRECT = "직접 적기"  # 12/4: 회사 안전수칙 등 목록에 없는 근거를 직접 적을 수 있게
+
+# 고르는 칸에서만 법 이름을 짧게 보여준다 (휴대폰에서 잘려 보여서, 12/4). 저장되는 값은 원래 이름 그대로.
+SHORT_NAMES = [
+    ("산업안전보건기준에 관한 규칙", "안전보건규칙"),
+    ("산업안전보건법 시행규칙", "산안법 시행규칙"),
+    ("산업안전보건법 시행령", "산안법 시행령"),
+    ("산업안전보건법", "산안법"),
+    ("사업장 위험성평가에 관한 지침(고시)", "위험성평가 지침"),
+    ("중대재해 처벌 등에 관한 법률 시행령", "중대재해처벌법 시행령"),
+    ("중대재해 처벌 등에 관한 법률", "중대재해처벌법"),
+    ("화재의 예방 및 안전관리에 관한 법률", "화재예방법"),
+    (" (조항은 원문에서 확인)", ""),
+]
+
+
+def short_label(label: str) -> str:
+    for long, short in SHORT_NAMES:
+        label = label.replace(long, short)
+    return label
 
 # 편집 중인 상태를 적어 두는 칸 이름
 EDITING_KEY = "편집_수정중"  # 지금 고치고 있는 항목의 번호
@@ -41,16 +62,17 @@ def renumber(items: list) -> None:
         row["번호"] = number
 
 
-def basis_options(industry, current: str = "") -> list:
-    """근거로 고를 수 있는 조항 목록. 맨 앞은 "근거 없음".
-    지금 붙어 있는 근거가 목록에 없으면(업종을 바꾼 경우 등) 지워지지 않게 그것도 넣는다."""
+def basis_options(industry, current: str = "", site: dict | None = None) -> list:
+    """근거로 고를 수 있는 조항 목록. 맨 앞은 "근거 없음", 맨 끝은 "직접 적기".
+    3단계 AI와 같은 후보: 업종 조항 + 공통 조항 + 작업에 맞는 다른 법(고압가스·소방 등, 12/4 추가).
+    지금 붙어 있는 근거가 목록에 없으면(업종을 바꾼 경우, 직접 적은 경우 등) 지워지지 않게 그것도 넣는다."""
     try:
-        labels = [row["조항"] for row in basis_candidates(industry)]
+        labels = [row["조항"] for row in basis_candidates(industry, others=OL.suggest(site))]
     except (OSError, ValueError, KeyError, TypeError):
         labels = []  # 법령 설정을 못 읽어도 편집은 되게 한다
     if current and current not in labels:
         labels.insert(0, current)
-    return [NO_BASIS] + labels
+    return [NO_BASIS] + labels + [DIRECT]
 
 
 def pick_basis(label: str, options: list, current: str, key: str) -> str:
@@ -60,8 +82,13 @@ def pick_basis(label: str, options: list, current: str, key: str) -> str:
         options,
         index=options.index(current) if current in options else 0,
         key=key,
-        help="2단계 법령 표에 있는 조항 중에서 골라요. 맞는 조항이 없으면 '근거 없음'으로 두세요.",
+        format_func=short_label,
+        help="2단계 법령 표에 있는 조항 중에서 골라요. 목록에 없으면 맨 아래 '직접 적기'를 골라 적어 주세요.",
     )
+    if chosen == DIRECT:
+        typed = st.text_input("근거 직접 적기", max_chars=100, key=f"{key}_직접",
+                              placeholder="예: 회사 안전보건관리규정 제12조")
+        return typed.strip()
     return "" if chosen == NO_BASIS else chosen
 
 
@@ -77,10 +104,11 @@ def check_text(text: str, items: list, skip_number=None):
     return None
 
 
-def show_checklist_editor(checklist: list, industry=None) -> None:
+def show_checklist_editor(checklist: list, industry=None, site: dict | None = None, on_done=None) -> None:
     """체크리스트(list)를 그 자리에서 고친다. 바뀐 내용은 같은 목록에 바로 저장된다.
-    industry: 업종 이름. 근거 고르기 목록을 그 업종 조항으로 보여준다."""
-    st.caption("항목을 고치거나 지울 수 있고, 맨 아래에서 회사에서 쓰는 항목을 더 넣을 수 있어요. 다 고쳤으면 스위치를 꺼 주세요.")
+    industry: 업종 이름. 근거 고르기 목록을 그 업종 조항으로 보여준다.
+    site: 1단계 사업장 정보 (작업에 맞는 다른 법을 근거 후보에 넣을 때). on_done: 맨 아래 '편집 마치기'를 누르면 부를 함수."""
+    st.caption("항목을 고치거나 지울 수 있고, 맨 아래에서 회사에서 쓰는 항목을 더 넣을 수 있어요. 고친 내용은 바로 저장돼요.")
 
     # 방금 지운 항목이 있으면 되돌릴 수 있게 한다 (잘못 누른 경우)
     deleted = st.session_state.get(DELETED_KEY)
@@ -109,7 +137,7 @@ def show_checklist_editor(checklist: list, industry=None) -> None:
                 current_basis = row.get("근거", "")
                 new_basis = pick_basis(
                     "근거",
-                    basis_options(industry, current_basis),
+                    basis_options(industry, current_basis, site),
                     current_basis,
                     key=f"편집_근거_{number}",
                 )
@@ -152,7 +180,10 @@ def show_checklist_editor(checklist: list, industry=None) -> None:
             max_chars=MAX_ITEM_LENGTH,
             placeholder="예: 소화기가 정해진 자리에 있고 압력이 정상인가",
         )
-        new_basis = pick_basis("근거", basis_options(industry), "", key="편집_추가_근거")
+        options = basis_options(industry, "", site)
+        new_basis = pick_basis("근거", options[:-1], "", key="편집_추가_근거")  # 입력 칸 안이라 '직접 적기'는 아래 칸으로
+        typed_basis = st.text_input("근거 직접 적기 (목록에 없을 때)", max_chars=100, key="편집_추가_근거_직접",
+                                    placeholder="예: 회사 안전보건관리규정 제12조")
         if st.form_submit_button("+ 항목 추가", width="stretch"):
             text = new_item.strip()
             problem = check_text(text, checklist)
@@ -162,10 +193,14 @@ def show_checklist_editor(checklist: list, industry=None) -> None:
                 checklist.append({
                     "번호": len(checklist) + 1,
                     "항목": text,
-                    "근거": new_basis,
+                    "근거": typed_basis.strip() or new_basis,
                     "출처": SOURCE_OWN,
                     "결과": "",
                     "메모": "",
                 })
                 st.session_state.pop(DELETED_KEY, None)
                 st.rerun()
+
+    # 12/4: 긴 목록 맨 아래에서 위로 올라가지 않고 바로 편집을 마칠 수 있게
+    if on_done:
+        st.button("편집 마치기", type="primary", width="stretch", on_click=on_done, key="편집_마치기")
