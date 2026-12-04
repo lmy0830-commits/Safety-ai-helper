@@ -35,7 +35,7 @@ from ai import other_laws as OL
 from pages.rerun_confirm import confirm_rerun
 
 # AI 지시문 파일 (이슈 #15: ai/프롬프트/에 저장)
-RISK_PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / "위험평가_v4.md"  # v1~v3은 비교용으로 남김 (v3: #58, v4: 12/4 화학·중독 예시, 엄격 기준)
+RISK_PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / "위험평가_v5.md"  # v1~v4는 비교용으로 남김 (v3: #58, v4: 12/4 화학·중독 예시·엄격 기준, v5: 12/4 가스 용기 폭발·파열)
 # 정확도 측정 도구가 이전 지시문과 비교할 때만 바꿔 쓴다 (tools/정확도측정.py --prompt). 배포 앱에서는 쓰지 않음
 if os.getenv("RISK_PROMPT_FILE"):
     RISK_PROMPT_PATH = PROJECT_ROOT / "ai" / "프롬프트" / os.environ["RISK_PROMPT_FILE"]
