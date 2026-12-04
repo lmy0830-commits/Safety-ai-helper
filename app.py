@@ -73,6 +73,7 @@ if st.query_params.get("w"):  # 근로자 QR 화면: 왼쪽 메뉴와 이 브라
     st.navigation([WORKER], position="hidden").run()
     st.stop()
 st.sidebar.caption("AI 사업장 위험성평가 도우미")
+st.sidebar.caption("새로고침하거나 창을 닫으면 1~6단계에 입력한 내용은 지워져요. 6단계에서 '평가 마치고 조치 목록 만들기'를 누른 결과와 조치·TBM은 이 기기에 저장돼요.")  # 12/4: 기록이 어디까지 남는지 안내
 FA.sync()  # 이 브라우저에 넣어 둔 조치·TBM 기록 읽기·쓰기 (#113)
 if st.session_state.get("_toast"):
     st.toast(st.session_state.pop("_toast"))

@@ -18,6 +18,7 @@ st.set_page_config(page_title="1단계 사업장 정보", layout="centered")
 st.title("1 / 6 · 사업장 정보")
 st.progress(1 / 6)
 st.write("사업장에 대해 알려 주세요. 이 정보로 관련 법령과 체크리스트를 찾아요.")
+st.caption("ℹ️ 새로고침하거나 창을 닫으면 1~6단계에 입력한 내용은 지워져요. 6단계에서 '평가 마치고 조치 목록 만들기'를 누른 결과와 조치·TBM은 이 기기에 저장돼요.")  # 12/4 테스트: 단계를 오가면 기록이 사라질 수 있다는 안내
 
 # 이미 입력한 적이 있으면 그 값을 다시 보여준다 (다른 단계에 갔다 와도 지워지지 않게)
 saved = st.session_state.get("사업장", {})
@@ -127,6 +128,8 @@ st.warning("이름·병명·치료 내용은 입력하지 마세요.", icon="⚠
 records = st.session_state.setdefault("청취", [])
 
 # 하나씩 적고 "청취 추가"를 누르면 아래 목록에 쌓인다 (표 칸 편집은 휴대폰·처음 쓰는 사람에게 어려워서 입력 칸으로)
+# 12/4 테스트: 칸만 채우고 버튼을 안 누르면 저장이 안 되는데 사라진 것처럼 보여서, 버튼 위에 분명히 적는다
+st.markdown("**다 적은 뒤 '이 청취 저장하기'를 눌러야 저장돼요.** 누르지 않고 다른 단계로 가면 적은 내용이 사라져요.")
 with st.form("청취_입력", clear_on_submit=True, border=True):
     left, right = st.columns(2)
     job = left.text_input("직군", placeholder="예: 하역 담당 (이름 대신)")
@@ -135,7 +138,7 @@ with st.form("청취_입력", clear_on_submit=True, border=True):
     worker_note = st.text_input("근로자 의견", placeholder="예: 보행 통로를 따로 표시해 주면 좋겠음")
     rater_note = st.text_input("평가자 의견", placeholder="예: 통로 분리와 유도자 배치 검토")
     near_miss = st.radio("다칠 뻔한 일(아차사고)인가요?", [IV.YES, IV.NO], index=1, horizontal=True)
-    added = st.form_submit_button("+ 청취 추가", width="stretch")
+    added = st.form_submit_button("+ 이 청취 저장하기", width="stretch")
 if added:
     new_record = {"기록번호": "", "직군": job, "면담일": day, "경험담": story,
                   "근로자 의견": worker_note, "평가자 의견": rater_note, "아차사고": near_miss}

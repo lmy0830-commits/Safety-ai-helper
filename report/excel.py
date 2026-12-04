@@ -20,8 +20,12 @@ from xml.sax.saxutils import escape
 
 from openpyxl import load_workbook
 from openpyxl.comments import Comment
+from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
+from openpyxl.drawing.xdr import XDRPositiveSize2D
+from openpyxl.utils import get_column_letter
+from openpyxl.utils.units import pixels_to_EMU
 from openpyxl.formatting.rule import CellIsRule
-from openpyxl.styles import Font, PatternFill
+from openpyxl.styles import Alignment, Font, PatternFill
 
 from ai import interview as IV
 from ai import judgment as J
@@ -31,6 +35,75 @@ from report import checklist_sheet as CS
 TEMPLATE_PATH = PROJECT_ROOT / "report" / "양식" / "보고서양식_v3.xlsx"
 EXTRA_ROWS = 2  # 손으로 더 적을 수 있게 남기는 빈 줄 (수식은 들어 있음)
 MAX_ROWS = 50   # 양식의 목록·수식 범위(60행) 안에 들어가게
+HAND = PatternFill("solid", fgColor="FFF2CC")  # 노란색 = 출력 후 직접 기재
+
+# ---------------- 보고서 문구 (12/4: 보고서답게, 내부 이슈 번호·'우리' 같은 말 빼기) ----------------
+# 양식 파일(① PM 예시 복사본)은 그대로 두고, 만들 때 이 문구로 바꾼다.
+LEGEND = {
+    "AI가 채움 (사용자가 고칠 수 있음)": "앱 자동 입력 (수정 가능)",
+    "프로그램이 자동 계산": "자동 계산",
+    "출력 후 손으로 적음": "출력 후 직접 기재",
+}
+WORDING = {
+    "기본정보": {
+        "A2": "본 보고서는 AHCHA!(AI 사업장 위험성평가 도우미)로 작성한 초안이며, 최종 판단은 사업주와 안전보건 담당자가 확인하여 확정합니다.\n"
+              "근거: 산업안전보건법 제36조, 같은 법 시행규칙 제37조~제37조의4, 「사업장 위험성평가에 관한 지침」(고용노동부고시 제2026-73호)",
+        "A17": "※ 위험성평가표에서 AI 판정을 수정한 내용은 위 서명으로 함께 확인합니다 (항목별 서명 생략).",
+    },
+    "위험성평가표": {
+        "A2": "안전조치 상태와 피해 정도를 목록에서 선택하면 위험성과 허용 여부가 자동으로 계산됩니다. "
+              "AI 원안과 다르면 '수정 여부'에 표시되며, 기본정보 시트의 확인 서명으로 함께 확인합니다.",
+        "I4": "피해 정도",
+    },
+    "판정기준": {
+        "A1": "위험성 판단 기준 (평가 전 확정)",
+        "A2": "「사업장 위험성평가에 관한 지침」 제11조에 따라 평가 전에 정한 기준으로 위험성을 판단합니다. "
+              "판단 방법: 위험성 수준 3단계 판단법(지침 제9조제3호). 기준표 출처: 고용노동부 「새로운 위험성평가 안내서」(2023) 157~158쪽",
+        "A4": "안전조치 상태 \\ 피해 정도",
+        "B12": "휴업이 필요 없는 가벼운 부상이거나, 필요한 안전조치가 잘 되어 있음 (사망·장애 위험 포함)",
+        "A15": "※ 사망·중상 위험이지만 점검 결과·사진·설명으로 안전조치를 확인할 수 없는 경우 '상'으로 판정하고 "
+               "'확인 필요'로 표시하여 현장 확인을 거칩니다.",
+    },
+}
+
+
+def _apply_wording(wb) -> None:
+    for name, cells in WORDING.items():
+        for ref, text in cells.items():
+            wb[name][ref] = text
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for cell in row:
+                if isinstance(cell.value, str) and cell.value in LEGEND:
+                    cell.value = LEGEND[cell.value]
+
+
+def _text_units(text: str) -> float:
+    """글자 폭 (엑셀 열 너비 단위). 한글·한자는 숫자 두 개쯤 넓다."""
+    return sum(1.8 if ord(ch) > 0x2E80 else 1.0 for ch in text)
+
+
+def fit_rows(ws, rows, min_height: float = 0, line: float = 14.0) -> None:
+    """긴 글이 칸에 다 보이도록 줄바꿈을 켜고 줄 높이를 늘린다 (엑셀은 파일을 열 때 높이를 스스로 맞추지 않음)."""
+    for r in rows:
+        lines_needed = 1
+        for cell in ws[r]:
+            if not isinstance(cell.value, str) or cell.value.startswith("="):
+                continue
+            width = (ws.column_dimensions[cell.column_letter].width or 8.43) - 1
+            count = sum(max(1, -(-_text_units(part) // max(width, 1))) for part in cell.value.split("\n"))
+            lines_needed = max(lines_needed, int(count))
+            if count > 1 and not cell.alignment.wrap_text:
+                a = copy(cell.alignment)
+                a.wrap_text = True
+                cell.alignment = a
+        current = ws.row_dimensions[r].height or 15
+        ws.row_dimensions[r].height = max(current, min_height, lines_needed * line + 6)
+
+
+def _task_name(task: str) -> str:
+    """'[A구역 생산라인] 지게차 운반' → '지게차 운반' (기본정보 평가 대상 작업에 구역 이름이 반복되지 않게)"""
+    return re.sub(r"^\[[^\]]*\]\s*", "", task or "").strip()
 
 
 # ---------------- 표 줄 늘리기·줄이기 ----------------
@@ -94,21 +167,27 @@ def _fill_table(ws, first_row: int, last_example_row: int, rows: list[list]) -> 
 
 # ---------------- 시트별 채우기 ----------------
 
-def _basic_info(ws, site: dict | None, rows: list[dict], today: date, interviews: list | None = None) -> None:
+def _basic_info(ws, site: dict | None, rows: list[dict], today: date, interviews: list | None = None,
+                kind: str = "") -> None:
     site = site or {}
-    tasks = list(dict.fromkeys([r["작업"] for r in rows if r.get("작업")]))  # 순서 지키고 중복 빼기
-    ws["B4"] = ""  # 사업장명: 앱이 받지 않음 (출력 후 손으로)
+    tasks = [_task_name(r["작업"]) for r in rows if r.get("작업")]
+    ws["B4"] = ""  # 사업장명: 앱이 받지 않음 (출력 후 직접 기재)
     ws["D4"] = site.get("업종", "")
     ws["B5"] = site.get("근로자수", "")
-    ws["D5"] = ""  # 평가 구분: 최초/정기/수시/상시 중 사용자가 고름
+    ws["D5"] = kind or ""  # 평가 구분: 앱에서 고른 최초·수시·정기 (12/4)
     ws["B6"] = today
-    # 평가 대상 작업 = 1단계 주요 작업 + 5단계 작업 이름 (같은 이름은 한 번, #59)
+    # 평가 대상 작업 = 1단계 주요 작업 + 5단계 작업 이름 (구역 이름은 빼고, 같은 이름은 한 번, #59)
     all_tasks = list(dict.fromkeys([t for t in [*site.get("주요작업", []), *tasks] if t]))
     ws["B7"] = ", ".join(all_tasks)
     # 그 밖의 참여 방법: 1단계 근로자 청취가 있으면 건수 (#53)
     ws["B9"] = f"면담 {len(interviews)}건 ('근로자 청취' 시트)" if interviews else ""
     ws["B10"] = ""
     ws["B11"] = ""  # 결과 공유 방법은 사용자가 고름
+    # 앱에서 받지 않는 칸은 노란색(출력 후 직접 기재)으로 (12/4)
+    for ref in ("B4", "D5", "B8", "B9", "B10", "B11", "D11", "B12"):
+        if ws[ref].value in (None, ""):
+            ws[ref].fill = HAND
+    fit_rows(ws, range(4, 13))
 
 
 def _risk_table(ws, rows: list[dict], cached: dict) -> None:
@@ -130,7 +209,8 @@ def _risk_table(ws, rows: list[dict], cached: dict) -> None:
         lines.append([None] * 9 + [lines[0][9] if lines else None, None, lines[0][11] if lines else None, None,
                                    lines[0][13] if lines else None])
     comment = ws["M5"].comment
-    _fill_table(ws, 5, 7, lines)
+    last = _fill_table(ws, 5, 7, lines)
+    fit_rows(ws, range(5, last + 1), min_height=30)
     # 엑셀 "제한된 보기"에서도 보이게, 수식 결과를 미리 계산해 둔다 (편집 사용을 누르면 엑셀이 다시 계산)
     for i, r in enumerate(rows):
         n = 5 + i
@@ -146,11 +226,12 @@ def _risk_table(ws, rows: list[dict], cached: dict) -> None:
 
 PHOTO_COLS = ("O", "P")  # 개선 전 사진, 개선 후 사진 (12/1, 양식 파일은 그대로 두고 코드가 칸을 더함)
 PHOTO_BOX = (150, 105)   # 칸 안에 넣는 사진 최대 크기 (픽셀)
-AFTER_PHOTO_HINT = "대책을 실행한 뒤 이 칸에 사진을 붙여 주세요\n(삽입 → 그림 → 셀에 배치)"
+AFTER_PHOTO_HINT = "개선 후 사진 첨부\n(삽입 → 그림 → 셀에 배치)"
+PHOTO_ROW_HEIGHT = 84  # 사진이 들어가는 줄 높이 (포인트)
 
 
 def _small_photo(data: bytes):
-    """보고서에 넣을 작은 사진 (파일이 너무 커지지 않게 줄인다)"""
+    """보고서에 넣을 작은 사진 (파일이 너무 커지지 않게 줄인다). 칸 가운데 놓는 건 _center_in_cell"""
     from openpyxl.drawing.image import Image as XLImage
     from PIL import Image
 
@@ -164,31 +245,52 @@ def _small_photo(data: bytes):
     return picture
 
 
-def _photo_columns(ws, targets: list[dict], photos: list | None) -> None:
-    """감소대책 실행계획 오른쪽에 개선 전 사진(5단계 사진 자동)·개선 후 사진(빈칸 + 붙이는 방법) 칸을 더한다."""
+def _center_in_cell(ws, picture, col: str, row: int) -> None:
+    """사진을 칸 가운데에 놓는다 (12/4: 왼쪽 위에 붙어 있던 것)."""
+    col_px = (ws.column_dimensions[col].width or 8.43) * 7 + 5
+    row_px = (ws.row_dimensions[row].height or 15) * 96 / 72
+    dx, dy = max((col_px - picture.width) / 2, 0), max((row_px - picture.height) / 2, 0)
+    col_idx = ws[f"{col}{row}"].column - 1
+    picture.anchor = OneCellAnchor(
+        _from=AnchorMarker(col=col_idx, colOff=pixels_to_EMU(int(dx)), row=row - 1, rowOff=pixels_to_EMU(int(dy))),
+        ext=XDRPositiveSize2D(pixels_to_EMU(picture.width), pixels_to_EMU(picture.height)),
+    )
+    ws.add_image(picture)
+
+
+def _photo_columns(ws, targets: list[dict], photos: list | None, extra: int = 0) -> None:
+    """감소대책 실행계획 오른쪽에 개선 전 사진(5단계 사진 자동)·개선 후 사진(빈칸 + 붙이는 방법) 칸을 더한다.
+    extra: 손으로 더 적는 빈 줄 수. 그 줄에도 같은 모양을 넣어 표가 들쭉날쭉하지 않게 한다 (12/4)."""
     head, body = ws["N4"], ws["N5"]
-    hand = PatternFill("solid", fgColor="FFF2CC")  # 노란색 = 출력 후 손으로
     for col, title in zip(PHOTO_COLS, ("개선 전 사진", "개선 후 사진")):
         cell = ws[f"{col}4"]
         cell.value = title
         cell._style = copy(head._style)
-        ws.column_dimensions[col].width = 22
-    for i, r in enumerate(targets):
+        ws.column_dimensions[col].width = 24
+    center = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    for i in range(len(targets) + extra):
         n = 5 + i
         before, after = ws[f"{PHOTO_COLS[0]}{n}"], ws[f"{PHOTO_COLS[1]}{n}"]
         before._style, after._style = copy(body._style), copy(body._style)
+        before.alignment, after.alignment = center, center
+        after.fill = HAND
+        if i >= len(targets):  # 빈 줄: 직접 기재
+            before.fill = HAND
+            continue
+        r = targets[i]
         after.value = AFTER_PHOTO_HINT
-        after.fill = hand
         after.font = Font(name=body.font.name, size=8, color="7F7F7F")
         number = int(r.get("사진번호") or 0)
         if photos and 1 <= number <= len(photos):
             try:
-                ws.add_image(_small_photo(photos[number - 1]), f"{PHOTO_COLS[0]}{n}")
-                ws.row_dimensions[n].height = max(ws.row_dimensions[n].height or 0, 84)
+                picture = _small_photo(photos[number - 1])
+                ws.row_dimensions[n].height = max(ws.row_dimensions[n].height or 0, PHOTO_ROW_HEIGHT)
+                _center_in_cell(ws, picture, PHOTO_COLS[0], n)
             except Exception:  # 사진을 못 읽으면 글로만 안내
                 before.value = f"5단계 사진 {number}"
         else:
             before.value = "사진 없음"
+            before.font = Font(name=body.font.name, size=9, color="7F7F7F")
 
 
 def _action_plan(ws, rows: list[dict], today: date, cached: dict, photos: list | None = None,
@@ -203,8 +305,12 @@ def _action_plan(ws, rows: list[dict], today: date, cached: dict, photos: list |
              for r in targets]
     for _ in range(EXTRA_ROWS):
         lines.append([None, b, c, None, None, None, None, h, i])
-    _fill_table(ws, 5, 6, lines)
-    _photo_columns(ws, targets, photos)
+    last = _fill_table(ws, 5, 6, lines)
+    for i, r in enumerate(targets):  # 높이 계산용 (수식 칸 B의 글은 엑셀이 채우므로 미리 넣어 재기)
+        ws[f"B{5 + i}"].value, formula = r["내용"], ws[f"B{5 + i}"].value
+        fit_rows(ws, [5 + i], min_height=30)
+        ws[f"B{5 + i}"].value = formula
+    _photo_columns(ws, targets, photos, extra=EXTRA_ROWS)
     for i, r in enumerate(targets):  # 미리 계산한 값 (제한된 보기용)
         n = 5 + i
         cached[f"B{n}"] = r["내용"]
@@ -221,7 +327,10 @@ def _interview(ws, interviews: list | None, rows: list[dict]) -> None:
     """근로자 청취: 1단계 청취 칸 내용 (#53). 없으면 예시 줄만 비운 빈 표 3줄.
     '평가표 반영 번호'는 5단계에서 이 기록과 연결된 위험요인 번호 (없으면 빈칸 → 손으로)."""
     if not interviews:
-        _fill_table(ws, 5, 5, [[None] * 8 for _ in range(3)])
+        last = _fill_table(ws, 5, 5, [[None] * 8 for _ in range(3)])
+        for r in range(5, last + 1):  # 앱에 면담 기록이 없으면 출력 후 직접 기재하는 빈 표
+            for c in range(1, 9):
+                ws.cell(r, c).fill = HAND
         return
     lines = []
     for r in interviews:
@@ -234,7 +343,8 @@ def _interview(ws, interviews: list | None, rows: list[dict]) -> None:
             r.get("근로자 의견", ""), r.get("평가자 의견", ""), r.get("아차사고", ""),
             IV.linked_numbers(rows, r.get("기록번호", "")) or None,
         ])
-    _fill_table(ws, 5, 5, lines)
+    last = _fill_table(ws, 5, 5, lines)
+    fit_rows(ws, range(5, last + 1), min_height=30)
 
 
 def _criteria(ws, strict: bool = False) -> None:
@@ -247,9 +357,9 @@ def _criteria(ws, strict: bool = False) -> None:
             ws.cell(4, 2 + k).value = sev
             ws.cell(5 + i, 2 + k).value = matrix[state][sev]
     if strict:
-        ws["A3"] = ("이 평가는 우리 앱의 엄격 기준을 썼습니다. 독성·화학물질, 고압가스, 위험한 기계 등 사고가 나면 크게 다치는 것을 "
-                    "다루는 사업장이라, 고용노동부 3단계 판단법보다 네 칸을 한 단계 높게 판단합니다 (고용노동부 기준과 다름).")
-        ws["B12"] = "안전조치가 잘 되어 있고 사망·장애 위험이 아님 (엄격 기준)"
+        ws["A3"] = ("※ 이 평가는 '엄격 판정' 기준을 적용했습니다. 독성·화학물질, 고압가스, 위험 기계 등 중대재해 가능성이 높은 "
+                    "사업장을 위해 고용노동부 3단계 판단법 기본표보다 네 칸을 한 단계 높게 판단합니다 (고용노동부 기본 기준과 다름).")
+        ws["B12"] = "필요한 안전조치가 잘 되어 있고 사망·장애 위험이 아님 (엄격 판정)"
 
 
 def _color_levels(ws, ranges: list[str]) -> None:
@@ -319,7 +429,8 @@ def _finish_file(data: bytes, sheet_names: list[str], cached: dict) -> bytes:
 
 def build_report(result: dict, site: dict | None = None, today: date | None = None,
                  template: Path = TEMPLATE_PATH, interviews: list | None = None,
-                 checklist: list | None = None, photos: list | None = None, strict: bool | None = None) -> bytes:
+                 checklist: list | None = None, photos: list | None = None, strict: bool | None = None,
+                 kind: str = "") -> bytes:
     """5단계 결과(st.session_state["위험평가"])로 엑셀 보고서 파일 내용(bytes)을 만든다.
     checklist가 있으면 '점검 체크리스트' 시트(4단계 결과 포함)를 위험성평가표 앞에 넣는다 (12/1).
     photos(5단계에 올린 사진들)가 있으면 감소대책 실행계획의 '개선 전 사진' 칸에 위험요인별 사진을 넣는다 (12/1)."""
@@ -328,8 +439,9 @@ def build_report(result: dict, site: dict | None = None, today: date | None = No
         raise ValueError("위험요인이 없어서 보고서를 만들 수 없어요.")
     today = today or date.today()
     wb = load_workbook(template)
+    _apply_wording(wb)
     cached = {"위험성평가표": {}, "감소대책 실행계획": {}, "기본정보": {"D12": ""}}
-    _basic_info(wb["기본정보"], site, rows, today, interviews)
+    _basic_info(wb["기본정보"], site, rows, today, interviews, kind)
     _interview(wb["근로자 청취"], interviews, rows)
     _risk_table(wb["위험성평가표"], rows, cached["위험성평가표"])
     strict = J.is_strict(site) if strict is None else strict  # 설정 · 백업의 엄격 기준 (12/4)
