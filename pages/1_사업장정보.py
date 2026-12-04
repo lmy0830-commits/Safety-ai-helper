@@ -191,6 +191,11 @@ if st.button("다음: 관련 법령 보기", type="primary", width="stretch"):
             "작업상세": detail_rows,
             "엄격": bool(strict),
         }
+        # 엄격 스위치는 체크리스트와 상관없으므로, 엄격만 다르면 3단계가 체크리스트를 지우지 않게 맞춰 둔다 (12/4)
+        made_for = st.session_state.get("체크리스트_사업장")
+        without_strict = lambda d: {k: v for k, v in (d or {}).items() if k != "엄격"}
+        if made_for is not None and without_strict(made_for) == without_strict(new_site):
+            st.session_state["체크리스트_사업장"] = dict(new_site)
         st.session_state["사업장"] = new_site
         st.session_state["작업_입력_기준"] = new_site
         st.session_state["업종_입력_기준"] = new_site
