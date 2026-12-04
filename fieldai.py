@@ -4,6 +4,7 @@
 AI는 '제안'만 하고, 고르는 것·확정하는 것은 사람이 한다.
 - 완료 사진 확인: 정한 대책이 고친 뒤 사진에 보이는지
 - TBM 번역: 외국인 근로자용 오늘 조심할 것
+- 제보 번역: 외국인 근로자가 모국어로 쓴 제보를 한국어로 (12/5)
 - 2단계 법령 고르기: 앱의 법령 목록 안에서만 우리 작업에 맞는 조항
 - 4단계 사진 점검: 점검 항목의 안전조치가 사진에 보이는지
 """
@@ -77,8 +78,8 @@ def fix_check(after: bytes, hazard: str, measure: str, before: bytes | None = No
 
 
 # ---------------- TBM 번역 ----------------
-LANGS = {"en": "영어", "vi": "베트남어", "zh": "중국어", "th": "태국어", "uz": "우즈베크어",
-         "ne": "네팔어", "km": "크메르어", "id": "인도네시아어"}
+LANGS = {"en": "영어", "vi": "베트남어", "zh": "중국어", "th": "태국어", "uz": "우즈베크어", "ja": "일본어",
+         "ne": "네팔어", "km": "크메르어", "id": "인도네시아어"}  # 근로자 화면 국기 순서와 같게 (12/5 일본어 더함)
 TRANSLATE_SCHEMA = {
     "type": "object",
     "properties": {"texts": {"type": "array", "items": {"type": "string"}}},
@@ -87,13 +88,27 @@ TRANSLATE_SCHEMA = {
 
 
 def translate(texts: list[str], lang: str) -> list[str]:
-    texts = [str(t)[:400] for t in texts][:30]
-    if not texts:
-        return []
     instruction = (
         f"아래 안전 관련 문장들을 {LANGS[lang]}로 번역한다. 현장 근로자가 바로 알아듣게 짧고 쉬운 말로 쓴다. "
         "숫자·단위·고유명사는 그대로 둔다. 문장 수와 순서를 그대로 지켜 texts 배열로 돌려준다."
     )
+    return _translate(texts, instruction)
+
+
+def to_korean(texts: list[str]) -> list[str]:
+    """근로자 제보(어느 나라 말이든)를 관리자가 읽을 한국어로. 빈 문장은 빈 채로 둔다"""
+    instruction = (
+        "아래 문장들은 외국인 근로자가 현장의 위험을 알린 글이다. 원래 언어가 무엇이든 자연스러운 한국어로 번역한다. "
+        "뜻을 더하거나 빼지 않고, 숫자·장소 이름은 그대로 둔다. 이미 한국어이거나 빈 문장은 그대로 둔다. "
+        "문장 수와 순서를 그대로 지켜 texts 배열로 돌려준다."
+    )
+    return _translate(texts, instruction)
+
+
+def _translate(texts: list[str], instruction: str) -> list[str]:
+    texts = [str(t)[:400] for t in texts][:30]
+    if not texts:
+        return []
     data = _call([json.dumps(texts, ensure_ascii=False)], instruction, TRANSLATE_SCHEMA, "번역")
     out = [str(t) for t in data.get("texts") or []]
     if len(out) != len(texts):

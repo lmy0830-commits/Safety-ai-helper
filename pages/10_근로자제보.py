@@ -5,8 +5,10 @@
 현장 코드로 함께 보는 내용(오늘 TBM·제보·확인 수)만 서버 메모리에 있고, 앱이 다시 시작되면 지워진다.
 시험 사이트(mn07095/safety-ai-streamlit)의 pages/9_근로자제보.py에서 가져왔다 (12/4, #113).
 바꾼 점: 화면 모양은 ui.inject_field()만, 사업장 이름 칸을 이 화면에 둠, 맨 위에 시연·체험용 안내.
+외국어로 온 제보는 '한국어로 번역'을 누르면 AI가 한국어로 옮겨 준다 (12/5). 조치로 넣을 때도 한국어 글이 들어간다.
 """
 
+import importlib
 import io
 import uuid
 from datetime import timedelta
@@ -15,8 +17,12 @@ from urllib.parse import urlsplit
 import segno
 import streamlit as st
 
+import fieldai as AI
 import fieldapp as FA
 import ui
+
+if not hasattr(AI, "to_korean"):  # 배포 서버가 예전 fieldai.py를 기억하고 있으면 새로 읽는다 (#123과 같은 이유)
+    AI = importlib.reload(AI)
 
 st.set_page_config(page_title="근로자 제보 · QR", layout="centered")
 ui.inject_field()  # 목록·제목 모양만 (사이트 전체 디자인은 그대로)
@@ -68,6 +74,15 @@ today = FA.today().isoformat()
 if today not in data["tbm"]:
     st.page_link("pages/8_TBM.py", label="오늘 TBM을 쓰면 근로자 화면에 조심할 것이 보여요", icon=":material/groups:")
 
+
+
+def is_foreign(text: str) -> bool:
+    """글자 대부분이 한글이 아니면 외국어 제보로 본다"""
+    letters = [c for c in text if c.isalpha()]
+    hangul = sum("가" <= c <= "힣" for c in letters)
+    return bool(letters) and hangul / len(letters) < 0.3
+
+
 ui.band()
 reports = FA.my_reports()
 new = [r for r in reports if r["status"] == "새것"]
@@ -77,9 +92,25 @@ if not reports:
 
 for r in reports:
     when = r["at"][5:16].replace("T", " ")
-    label = ("🔵 " if r["status"] == "새것" else "") + f"{r['where'] or '위치 없음'} · {r['text'][:40]}  ·  {when}"
+    ko = r.get("ko")  # 한국어로 번역해 둔 것 {"text", "where"}
+    text, where = (ko["text"], ko["where"]) if ko else (r["text"], r["where"])
+    label = ("🔵 " if r["status"] == "새것" else "") + f"{where or '위치 없음'} · {text[:40]}  ·  {when}"
     with st.expander(label, expanded=r["status"] == "새것"):
-        st.markdown(r["text"])
+        if ko:
+            st.markdown(ko["text"])
+            st.caption(f"원문: {r['where']} · {r['text']}" if r["where"] else f"원문: {r['text']}")
+        else:
+            st.markdown(r["text"])
+            if is_foreign(r["text"] + r["where"]):
+                if st.button("한국어로 번역", icon=":material/translate:", key=f"tr_{r['id']}",
+                             help="AI가 번역해요. AI 하루 사용 횟수를 1번 써요. 번역은 참고용이에요."):
+                    try:
+                        with st.spinner("번역하는 중이에요…"):
+                            out = AI.to_korean([r["text"], r["where"]])
+                        r["ko"] = {"text": out[0].strip() or r["text"], "where": out[1].strip()}
+                        st.rerun()
+                    except AI.AiProblem as e:
+                        st.warning(str(e))
         if r.get("photo"):
             st.image(r["photo"], width=240)
         st.caption(f"상태: {r['status']}")
@@ -92,7 +123,7 @@ for r in reports:
                 due = FA.today() + timedelta(days=FA.DUE_DAYS.get(level or "중", 7))
                 data["actions"].append({
                     "id": uuid.uuid4().hex[:10], "record": "", "no": None, "task": "근로자 제보", "type": "",
-                    "hazard": f"{r['where']} {r['text']}".strip(), "measure": measure.strip(), "now": "",
+                    "hazard": f"{where} {text}".strip(), "measure": measure.strip(), "now": "",
                     "risk": level or "중", "owner": "", "due": due.isoformat(), "status": "todo", "note": "",
                     "photo": "", "aiCheck": None, "doneAt": "", "beforePhoto": r.get("photo", ""),
                 })
