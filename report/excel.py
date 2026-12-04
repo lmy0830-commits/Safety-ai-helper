@@ -319,7 +319,7 @@ def _finish_file(data: bytes, sheet_names: list[str], cached: dict) -> bytes:
 
 def build_report(result: dict, site: dict | None = None, today: date | None = None,
                  template: Path = TEMPLATE_PATH, interviews: list | None = None,
-                 checklist: list | None = None, photos: list | None = None) -> bytes:
+                 checklist: list | None = None, photos: list | None = None, strict: bool | None = None) -> bytes:
     """5단계 결과(st.session_state["위험평가"])로 엑셀 보고서 파일 내용(bytes)을 만든다.
     checklist가 있으면 '점검 체크리스트' 시트(4단계 결과 포함)를 위험성평가표 앞에 넣는다 (12/1).
     photos(5단계에 올린 사진들)가 있으면 감소대책 실행계획의 '개선 전 사진' 칸에 위험요인별 사진을 넣는다 (12/1)."""
@@ -332,7 +332,7 @@ def build_report(result: dict, site: dict | None = None, today: date | None = No
     _basic_info(wb["기본정보"], site, rows, today, interviews)
     _interview(wb["근로자 청취"], interviews, rows)
     _risk_table(wb["위험성평가표"], rows, cached["위험성평가표"])
-    strict = J.is_strict(site)
+    strict = J.is_strict(site) if strict is None else strict  # 설정 · 백업의 엄격 기준 (12/4)
     _action_plan(wb["감소대책 실행계획"], rows, today, cached["감소대책 실행계획"], photos, strict)
     _criteria(wb["판정기준"], strict)
     _color_levels(wb["위험성평가표"], ["J5:J60", "M5:M60"])

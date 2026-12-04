@@ -36,7 +36,8 @@ def now_text() -> str:
 
 
 def empty() -> dict:
-    return {"siteName": "", "records": [], "actions": [], "tbm": {}, "siteCode": "", "siteToken": "", "lastKind": ""}
+    return {"siteName": "", "records": [], "actions": [], "tbm": {}, "siteCode": "", "siteToken": "", "lastKind": "",
+            "strict": False}  # strict: 설정 · 백업의 '엄격하게 판정하기' (12/4)
 
 
 # ---------------- 브라우저 저장 다리 ----------------
@@ -70,6 +71,11 @@ def app() -> dict:
     if "_app" not in st.session_state:
         st.session_state["_app"] = empty()
     return st.session_state["_app"]
+
+
+def strict_on() -> bool:
+    """설정 · 백업에서 '엄격하게 판정하기'를 켰는지 (12/4). 이 브라우저에 저장돼서 다음 평가에도 이어진다."""
+    return bool(app().get("strict"))
 
 
 def ready() -> bool:
@@ -203,7 +209,7 @@ def finish_assessment() -> dict:
         "id": rec_id, "date": day.isoformat(), "kind": kind, "example": bool(s.get("위험평가_예시")),
         "site": copy.deepcopy(s.get("사업장")), "rows": rows,
         "checklist": copy.deepcopy(s.get("체크리스트")), "interviews": copy.deepcopy(s.get("청취")),
-        "photos": photos, "savedAt": now_text(),
+        "photos": photos, "savedAt": now_text(), "strict": strict_on(),
     }
     data["records"].insert(0, json.loads(json.dumps(record, ensure_ascii=False, default=str)))
     for r in rows:

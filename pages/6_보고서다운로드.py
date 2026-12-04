@@ -66,7 +66,7 @@ today = datetime.now(ZoneInfo("Asia/Seoul")).date()
 try:
     data = build_report(
         result, site, today, interviews=st.session_state.get("청취"), checklist=st.session_state.get("체크리스트"),
-        photos=st.session_state.get("위험평가_사진"),
+        photos=st.session_state.get("위험평가_사진"), strict=FA.strict_on(),
     )
 except Exception as e:  # 원인은 서버 기록에만, 화면에는 쉬운 안내
     logger.error(f"엑셀 보고서 만들기 실패 | 오류종류={type(e).__name__} | message={e}")
