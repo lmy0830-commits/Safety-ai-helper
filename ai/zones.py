@@ -40,22 +40,40 @@ def risk_key(row: dict) -> tuple:
     return (str(row.get("구역") or ""), str(row.get("재해유형") or ""), _norm(row.get("내용")))
 
 
+def check_keys(row: dict) -> set:
+    """같은 점검 항목으로 막는 같은 종류의 위험인지 볼 때 쓰는 값: (재해유형, 체크리스트 고유번호)들"""
+    accident = str(row.get("재해유형") or "")
+    return {(accident, cid) for cid in row.get("관련체크리스트_id") or []}
+
+
 def merge(existing: list[dict], new: list[dict]) -> tuple[list[dict], int, int]:
     """이미 있는 줄 뒤에 새 줄을 붙인다. 같은 위험은 한 번만. 새 줄 번호는 이어서 매긴다.
+    같은 위험: 구역·재해유형·내용이 같거나, 재해유형과 4단계 점검 항목이 같은 것 (12/4 테스트: 구역마다
+    '부적합 1번 통로'가 복사됨). 같은 위험인데 새 줄은 사진에서 찾았고 있던 줄은 아니면, 사진 줄로 바꾼다 (번호는 그대로).
     돌려주는 값: (합친 줄, 더한 개수, 같아서 뺀 개수)"""
-    seen = {risk_key(r) for r in existing}
-    next_no = max((int(r.get("번호") or 0) for r in existing), default=0) + 1
     combined = [dict(r) for r in existing]
+    seen = {risk_key(r): i for i, r in enumerate(combined)}
+    checks = {k: i for i, r in enumerate(combined) for k in check_keys(r)}
+    next_no = max((int(r.get("번호") or 0) for r in existing), default=0) + 1
     added = skipped = 0
     for row in new:
-        key = risk_key(row)
-        if key in seen:
-            skipped += 1
-            continue
-        seen.add(key)
         row = dict(row)
+        same = seen.get(risk_key(row))
+        if same is None:
+            same = next((checks[k] for k in check_keys(row) if k in checks), None)
+        if same is not None:
+            skipped += 1
+            old = combined[same]
+            if row.get("사진번호") and not old.get("사진번호"):
+                row["번호"] = old.get("번호")
+                combined[same] = row
+                seen[risk_key(row)] = same
+                checks.update({k: same for k in check_keys(row)})
+            continue
         row["번호"] = next_no
         next_no += 1
+        seen[risk_key(row)] = len(combined)
+        checks.update({k: len(combined) for k in check_keys(row)})
         combined.append(row)
         added += 1
     return combined, added, skipped

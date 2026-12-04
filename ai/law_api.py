@@ -85,7 +85,7 @@ def public_link(name: str) -> str:
     return "https://www.law.go.kr/법령/" + urllib.parse.quote(name.replace(" ", ""))
 
 
-def search_laws(query: str, by_text: bool = False, display: int = 30) -> dict:
+def search_laws(query: str, by_text: bool = False, display: int = 100) -> dict:  # 12/4: 30 → 100 (법제처 한 번 최대)
     """{"전체": 전체 건수, "법령": [{"이름", "종류", "소관부처", "시행일자", "링크"}]}"""
     key = api_key()
     if not key:
