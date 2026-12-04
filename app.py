@@ -60,7 +60,12 @@ st.html(
     " [data-testid='stSidebarHeader'] { height: auto; padding-top: 1.25rem; padding-bottom: 0.75rem; align-items: flex-start; }"
     " [data-testid='stSidebarHeader'] [data-testid='stSidebarLogo'] { height: 64px; max-width: 100%; }"
     # 메뉴 묶음 이름(위험성평가 6단계 / 평가 뒤 현장 관리)을 굵게 (12/3)
-    " [data-testid='stNavSectionHeader'] p { font-weight: 700; }</style>"
+    " [data-testid='stNavSectionHeader'] p { font-weight: 700; }"
+    # 휴대폰에서 왼쪽 위 >> 버튼이 메뉴라는 걸 알 수 있게 '메뉴' 글자를 붙인다 (12/4)
+    " [data-testid='stExpandSidebarButton'] { width: auto !important; padding: 0 8px 0 12px !important; gap: 2px;"
+    " display: inline-flex !important; align-items: center; border-radius: 8px !important; background: #EAF1FB !important; }"
+    " [data-testid='stExpandSidebarButton']::before { content: '메뉴'; font-size: 14px; font-weight: 700; line-height: 1; color: #1D4ED8; }"
+    " [data-testid='stExpandSidebarButton'] [data-testid='stIconMaterial'] { color: #1D4ED8 !important; }</style>"
 )
 if st.query_params.get("w"):  # 근로자 QR 화면: 왼쪽 메뉴와 이 브라우저 기록 없이 이 화면만
     st.html("<style>[data-testid='stSidebar'],[data-testid='stSidebarCollapsedControl'],"
