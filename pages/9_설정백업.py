@@ -20,6 +20,17 @@ data = FA.app()
 
 st.html('<div class="ra-eyebrow">평가 뒤 현장 관리</div><h1 class="ra-h1">설정 · 백업</h1>')
 
+ui.section("판정 기준")
+judged = bool((st.session_state.get("위험평가") or {}).get("위험요인") or st.session_state.get("위험평가_원본"))
+strict = st.toggle("엄격하게 판정하기", value=FA.strict_on(), disabled=judged)
+if strict != FA.strict_on():
+    data["strict"] = strict  # 이 브라우저에 저장된다
+st.caption("독성·화학물질, 고압가스, 위험한 기계처럼 사고가 나면 크게 다치는 것을 다루는 사업장이면 켜 주세요. "
+           "켜면 5단계에서 같은 상태라도 위험성을 더 높게 판정하고, 엑셀 보고서에도 엄격 기준으로 적혀요.")
+if judged:
+    st.caption("하던 평가가 5단계까지 와 있어서 지금은 바꿀 수 없어요. 평가를 마치거나 아래에서 하던 평가를 지운 뒤에 바꿔 주세요.")
+
+ui.band()
 ui.section("기록은 어디에 있나요")
 st.markdown(
     "- 평가 기록·조치·TBM 일지는 **이 브라우저 안에만** 저장돼요. 서버에 남지 않아서 다른 사람에게 보이지 않아요.\n"

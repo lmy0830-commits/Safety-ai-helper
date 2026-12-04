@@ -28,6 +28,7 @@ from ai.laws import basis_candidates, candidates_text, pick_basis
 from ai.examples import load_example
 from ai.limits import remaining_for_me
 from ai import field_check as FC
+import fieldapp as FA
 from ai import interview as IV
 from ai import zones as ZN
 from ai import other_laws as OL
@@ -134,7 +135,7 @@ def build_request_text(
     if site:
         tasks = "\n".join(f"- {t}" for t in TK.task_lines(site))  # 1단계에서 자세히 적은 내용까지 (12/1)
         parts.append(f"[사업장 정보]\n- 업종: {site.get('업종', '')}\n[주요 작업]\n{tasks}")
-        if J.is_strict(site):  # 1단계 '엄격하게 판정하기' (12/4): 다치면이 애매하면 더 심한 쪽 (지시문 v4)
+        if strict():  # 설정 · 백업의 '엄격하게 판정하기' (12/4): 다치면이 애매하면 더 심한 쪽 (지시문 v4)
             parts.append("[판정 기준: 엄격] 이 사업장은 독성·화학물질, 고압가스, 위험한 기계처럼 사고가 나면 크게 다치는 것을 다룹니다.")
     if interviews:
         parts.append("[근로자 청취] (기록번호 (직군) [아차사고] 내용)\n" + IV.for_ai(interviews))
@@ -230,8 +231,8 @@ def _pick(value, allowed: list[str], default: str) -> str:
 
 
 def strict() -> bool:
-    """1단계에서 '엄격하게 판정하기'를 켰는지 (12/4)"""
-    return J.is_strict(st.session_state.get("사업장"))
+    """설정 · 백업에서 '엄격하게 판정하기'를 켰는지 (12/4)"""
+    return FA.strict_on()
 
 
 def apply_judgment(row: dict) -> dict:
@@ -870,7 +871,7 @@ if original:
                 "낮음(하)은 허용 가능이에요. 위험성은 안전조치 상태와 다치면으로 정해요 (3단계 판단법)."
             )
             if strict():
-                st.caption("1단계에서 '엄격하게 판정하기'를 켜서 엄격 기준으로 판정했어요.")
+                st.caption("설정 · 백업에서 '엄격하게 판정하기'를 켜서 엄격 기준으로 판정했어요.")
             with st.expander("판정 기준 표 보기"):
                 st.table(
                     pd.DataFrame(
