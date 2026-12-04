@@ -24,6 +24,15 @@ MATRIX = {
     "잘 되어 있음": {"사망·장애": "하", "휴업": "하", "가벼운 부상": "하"},
 }
 
+# 엄격 기준 (12/4, ③ 제안): 독성·화학물질, 고압가스, 위험한 기계처럼 사고가 나면 크게 다치는 것을 다루는 사업장용.
+#   1단계에서 "엄격하게 판정하기"를 켜면 이 표를 쓴다. 기본 표보다 낮게 나오는 칸은 없고, 네 칸이 한 단계 높다.
+#   (없음+가벼운 부상 중→상, 불충분+휴업 중→상, 불충분+가벼운 부상 하→중, 잘 되어 있음+사망·장애 하→중)
+STRICT_MATRIX = {
+    "없음": {"사망·장애": "상", "휴업": "상", "가벼운 부상": "상"},
+    "불충분": {"사망·장애": "상", "휴업": "상", "가벼운 부상": "중"},
+    "잘 되어 있음": {"사망·장애": "중", "휴업": "하", "가벼운 부상": "하"},
+}
+
 # 화면에 보여줄 이름 (이슈 #51: "안전" 대신 "낮음")
 DISPLAY = {"상": "높음(상)", "중": "중간(중)", "하": "낮음(하)"}  # 11/28: "위험성" 칸에 맞게 높음·중간·낮음
 COLORS = {"상": "#c62828", "중": "#b45309", "하": "#2e7d32"}
@@ -31,12 +40,22 @@ ALLOWANCE = {"상": "허용 불가", "중": "허용 불가", "하": "허용 가�
 DEADLINE = {"상": "즉시 (작업 중지 후 개선)", "중": "7일 이내", "하": "유지·점검"}
 
 
-def judge(safety_state: str, severity: str) -> str:
-    """안전조치 상태와 다치면으로 상·중·하를 정한다.
+def table(strict: bool = False) -> dict:
+    """판정 표: 엄격이면 STRICT_MATRIX, 아니면 기본 MATRIX"""
+    return STRICT_MATRIX if strict else MATRIX
+
+
+def is_strict(site: dict | None) -> bool:
+    """1단계 사업장 정보에서 엄격 기준을 켰는지"""
+    return bool((site or {}).get("엄격"))
+
+
+def judge(safety_state: str, severity: str, strict: bool = False) -> str:
+    """안전조치 상태와 다치면으로 상·중·하를 정한다. strict면 엄격 기준 표를 쓴다.
     모르는 값이 오면 조심하는 쪽으로: 안전조치는 '없음', 다치면은 '사망·장애'로 본다."""
     state = safety_state if safety_state in MATRIX else "없음"
     sev = severity if severity in SEVERITIES else "사망·장애"
-    return MATRIX[state][sev]
+    return table(strict)[state][sev]
 
 
 def allowance_for(level: str) -> str:

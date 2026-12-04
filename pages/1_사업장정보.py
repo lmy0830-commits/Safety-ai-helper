@@ -4,6 +4,7 @@
 형식은 기능설계메모 v2의 데이터 약속을 따른다:
     {"업종": "건설업", "근로자수": 10, "주요작업": ["비계 위 외벽 보수", "자재 운반"],
      "작업상세": [{"작업", "하는 일", "설비·장비", "물질", "직접"}]}   (12/1 추가, ai/tasks.py)
+    "엄격": True/False  (12/4 추가: 5단계 판정을 엄격 기준으로, ai/judgment.py의 STRICT_MATRIX)
 """
 
 import streamlit as st
@@ -162,6 +163,20 @@ if records:
 else:
     st.caption("면담 기록이 없으면 비워 두고 넘어가도 돼요.")
 
+# ---------------- 판정 기준: 엄격하게 (12/4) ----------------
+st.divider()
+judged = bool((st.session_state.get("위험평가") or {}).get("위험요인") or st.session_state.get("위험평가_원본"))
+strict = st.toggle(
+    "엄격하게 판정하기",
+    value=bool(saved.get("엄격", False)),
+    disabled=judged,
+    help="켜면 5단계에서 같은 상태라도 위험성을 더 높게 판정해요. 엑셀 보고서의 판정기준 시트에도 엄격 기준이 적혀요.",
+)
+if judged:
+    st.caption("5단계 평가를 한 뒤에는 바꿀 수 없어요. 바꾸려면 설정 · 백업에서 하던 평가를 지우고 다시 평가해 주세요.")
+else:
+    st.caption("독성·화학물질, 고압가스, 위험한 기계처럼 사고가 나면 크게 다치는 것을 다루는 사업장이면 켜 주세요.")
+
 # ---------------- 저장하고 다음으로 ----------------
 st.divider()
 if st.button("다음: 관련 법령 보기", type="primary", width="stretch"):
@@ -174,6 +189,7 @@ if st.button("다음: 관련 법령 보기", type="primary", width="stretch"):
             "근로자수": int(workers),
             "주요작업": [r[TK.NAME] for r in detail_rows],
             "작업상세": detail_rows,
+            "엄격": bool(strict),
         }
         st.session_state["사업장"] = new_site
         st.session_state["작업_입력_기준"] = new_site
