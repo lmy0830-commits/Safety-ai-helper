@@ -121,12 +121,24 @@ def shrink_photo(data: bytes) -> tuple[bytes, str]:
         return data, "image/jpeg"
 
 
+# 구역을 나눠 평가할 때만 붙는 안내 (한 구역·정확도 측정에는 붙지 않아 지시문 v5 결과는 그대로)
+ZONE_NOTE = (
+    "[이번 구역: {zone}]\n"
+    "- 현장을 구역으로 나눠 평가하고 있어요. 이번에는 이 구역의 사진과 작업 상황에 있는 위험만 적으세요.\n"
+    "- [주요 작업]과 [4단계 점검 결과]는 사업장 전체 내용이에요. 이 구역에서 하지 않는 작업의 위험은 적지 마세요.\n"
+    "- 위험요인(내용)에는 다칠 수 있는 상황만 적으세요. '잘 설치되어 있어 위험이 낮음' 같은 안전한 상태는 위험요인이 아니에요."
+)
+
+
 def build_request_text(
     work_text: str, site: dict | None, candidates: list[dict], photo_count: int, checklist: list | None = None,
-    interviews: list | None = None,
+    interviews: list | None = None, zone: str = "",
 ) -> str:
-    """AI에게 보낼 글: 작업 상황, (있으면) 1단계 사업장 정보·근로자 청취, (있으면) 4단계 점검 결과, 근거 후보"""
+    """AI에게 보낼 글: 작업 상황, (있으면) 1단계 사업장 정보·근로자 청취, (있으면) 4단계 점검 결과, 근거 후보
+    zone: 구역을 나눠 평가할 때 이번 구역 이름. 있으면 이 구역 위험만 적게 한다 (12/4 테스트: 구역마다 같은 위험이 복사됨)"""
     parts = []
+    if zone:
+        parts.append(ZONE_NOTE.format(zone=zone))
     if photo_count:
         note = "" if photo_count == 1 else f" {photo_count}장 (같은 현장을 여러 방향에서 찍은 사진, 겹치는 위험요인은 한 번만 적기)"
         parts.append(f"[주요 근거: 위 사진{note}]\n[보조 설명: 작업 상황]\n{work_text}")
@@ -277,6 +289,8 @@ def build_result(
             "구역": (zone or "").strip(),
             "사진번호": ZN.photo_number(risk.get("photo_no"), photo_offset, photo_count),
         }
+        if row["찾은 경로"] == "사진" and not row["사진번호"]:
+            row["찾은 경로"] = "순회점검"  # 사진을 보냈어도 사진에서 찾은 게 아니면 (화면의 '작업 상황 글'과 맞춤, 12/4)
         # 근로자 청취에서 나온 위험이면 찾은 경로를 "청취·아차사고"로 (#53)
         interview_no = str(risk.get("interview_no") or "").strip()
         row["청취 기록번호"] = interview_no if interview_no in record_nos else ""
@@ -663,11 +677,13 @@ def evaluate_pending() -> None:
     candidates = basis_candidates(site.get("업종") if site else None, others=OL.suggest(site))  # 12/1 B안
     added = skipped = finished = 0
     first_call = not existing
+    by_zone = len(zones()) > 1 or bool(existing)  # 구역을 나눠 평가하는 중인지
+    no_photo_hits = []  # 사진을 넣었는데 사진에서 찾은 위험이 없는 구역 (#25: 흐린 사진 안내)
     for z in todo:
         files = uploads.get(z["id"], [])
         images = [shrink_photo(f.getvalue()) for f in files]
         groups = ZN.batches(list(range(len(images))))
-        zone_added, ok, used = 0, True, 0
+        zone_added, ok, used, photo_hits = 0, True, 0, 0
         for n, group in enumerate(groups, start=1):
             batch = tuple(images[i] for i in group)
             # 근로자 청취는 처음 평가할 때 첫 호출에만 보낸다 (아차사고 줄이 겹치지 않게)
@@ -676,7 +692,10 @@ def evaluate_pending() -> None:
             try:
                 with st.spinner(f"AI가 {label}의 위험요인을 찾고 있어요..." + (f" ({n}/{len(groups)})" if len(groups) > 1 else "")):
                     ai_risks = analyze(
-                        build_request_text(z["상황"].strip(), site, candidates, len(batch), checklist, interviews),
+                        build_request_text(
+                            z["상황"].strip(), site, candidates, len(batch), checklist, interviews,
+                            zone=(z["이름"].strip() or label) if by_zone else "",
+                        ),
                         batch, MODEL_NAME, build_system_instruction(ACCIDENT_CONFIG),
                         build_response_schema(ACCIDENT_CONFIG["names"]),
                     )
@@ -690,6 +709,7 @@ def evaluate_pending() -> None:
                 break
             first_call = False
             used += len(batch)
+            photo_hits += sum(1 for r in part["위험요인"] if r.get("사진번호"))
             if rows:
                 rows, a, k = ZN.merge(rows, part["위험요인"])
                 zone_added, skipped = zone_added + a, skipped + k
@@ -702,6 +722,8 @@ def evaluate_pending() -> None:
         if not ok:
             break
         z.update({"평가함": True, "사진": [data for data, _ in images], "개수": zone_added})
+        if images and not photo_hits:
+            no_photo_hits.append(z["이름"].strip() or f"구역 {zones().index(z) + 1}")
         finished += 1
     if not rows:
         # 처음 평가에서 위험요인을 하나도 못 찾으면 구역을 다시 고칠 수 있게 되돌린다
@@ -732,6 +754,11 @@ def evaluate_pending() -> None:
     else:
         st.session_state["현장확인_답"] = {}
         st.session_state["위험평가_고친값"] = {}
+    if no_photo_hits:
+        st.session_state["5단계_사진알림"] = (
+            f"{', '.join(no_photo_hits)}의 사진에서는 위험요인을 찾지 못했어요. "
+            "사진이 흐리거나 어둡거나 너무 멀리서 찍혔다면 다시 찍어서 올려 주세요."
+        )
     if finished == len(todo):
         st.rerun()  # 구역 카드를 '평가함'으로 바로 바꿔 보여준다 (오류가 났으면 안내가 보이게 다시 그리지 않음)
 
@@ -753,6 +780,8 @@ if original:
     st.subheader("위험성평가 결과")
     if st.session_state.get("5단계_알림"):
         st.success(st.session_state.pop("5단계_알림"))
+    if st.session_state.get("5단계_사진알림"):
+        st.warning(st.session_state.pop("5단계_사진알림"))
     if st.session_state.get("위험평가_예시"):
         st.info(
             "예시 결과예요. AI를 쓰지 않고 미리 만든 가상의 제조업 사업장 결과를 보여줘요. "
@@ -871,8 +900,8 @@ if original:
                 "낮음(하)은 허용 가능이에요. 위험성은 안전조치 상태와 다치면으로 정해요 (3단계 판단법)."
             )
             if strict():
-                st.caption("⚠️ 설정 · 백업에서 '엄격하게 판정하기'를 켜서, 고용노동부 3단계 판단법보다 네 칸을 "
-                           "한 단계 높게 보는 우리 앱의 엄격 기준으로 판정했어요. 고용노동부 기준과 다를 수 있어요.")
+                st.caption("⚠️ '엄격하게 판정하기'가 켜져 있어, 고용노동부 3단계 판단법보다 네 칸을 한 단계 높게 "
+                           "판정했어요. 고용노동부 기본 기준과 다를 수 있어요. (설정 · 백업에서 끌 수 있어요)")
             with st.expander("판정 기준 표 보기"):
                 st.table(
                     pd.DataFrame(
@@ -880,8 +909,8 @@ if original:
                         index=pd.Index(J.SAFETY_STATES, name="안전조치 \\ 다치면"),
                     )
                 )
-                st.caption("출처: 고용노동부 「새로운 위험성평가 안내서」(2023) 3단계 판단법, 우리 팀 판정 기준"
-                           + (". 엄격 기준은 이 판단법에 없는, 우리 팀이 네 칸을 한 단계 높인 표예요." if strict() else ""))
+                st.caption("출처: 고용노동부 「새로운 위험성평가 안내서」(2023) 위험성 수준 3단계 판단법"
+                           + (" (엄격 기준: 기본 표에서 네 칸을 한 단계 높인 AHCHA! 기준)" if strict() else ""))
             with st.expander("자세히 보기 (보고서에 들어갈 칸)"):
                 detail = pd.DataFrame(final_rows).drop(
                     columns=["관련체크리스트_id", "판단 이유 고침", "현장 확인 대상", "확인 질문", "확인 위치"], errors="ignore"

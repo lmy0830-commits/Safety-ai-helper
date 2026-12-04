@@ -145,7 +145,7 @@ if law_api.has_key():
                     detail = " · ".join(x for x in (law["종류"], law["소관부처"], f"시행 {law['시행일자']}" if law["시행일자"] else "") if x)
                     st.markdown(f"- [{law['이름']}]({law['링크']})" + (f"  \n  <small>{detail}</small>" if detail else ""),
                                 unsafe_allow_html=True)
-                st.caption("검색 결과는 참고용이에요. 우리 작업에 해당하는지는 원문을 보고 확인해 주세요.")
+                st.caption("검색 결과는 참고용이에요. 입력한 작업에 해당하는지는 원문을 보고 확인해 주세요.")
 
 st.caption(
     f"법령 자료 확인일: {data.get('법령확인일', '-')} · 최신 조문은 원문 링크에서 꼭 확인해 주세요."
