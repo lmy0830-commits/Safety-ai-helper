@@ -33,7 +33,7 @@ from ai.common import PROJECT_ROOT
 from report import checklist_sheet as CS
 
 TEMPLATE_PATH = PROJECT_ROOT / "report" / "양식" / "보고서양식_v3.xlsx"
-EXTRA_ROWS = 2  # 손으로 더 적을 수 있게 남기는 빈 줄 (수식은 들어 있음)
+EXTRA_ROWS = 0  # 손으로 더 적는 빈 줄 (12/4: 보고서에 빈 줄이 남아 보기 안 좋아서 0으로. 엑셀에서 줄을 더하면 됨)
 MAX_ROWS = 50   # 양식의 목록·수식 범위(60행) 안에 들어가게
 HAND = PatternFill("solid", fgColor="FFF2CC")  # 노란색 = 출력 후 직접 기재
 
@@ -99,6 +99,39 @@ def fit_rows(ws, rows, min_height: float = 0, line: float = 14.0) -> None:
                 cell.alignment = a
         current = ws.row_dimensions[r].height or 15
         ws.row_dimensions[r].height = max(current, min_height, lines_needed * line + 6)
+
+
+HEADER_ROWS = {  # 시트별 표 머리글 줄 (12/4: 머리글은 한 줄로, 칸 너비를 글자에 맞춤)
+    "근로자 청취": [4], "점검 체크리스트": [6], "위험성평가표": [4], "감소대책 실행계획": [4], "판정기준": [4, 9], "참여 명단": [4],
+}
+
+
+def _tidy(ws) -> None:
+    """표를 깔끔하게: 머리글은 한 줄(줄바꿈 없이, 칸을 넓힘), 모든 칸 글은 위아래 가운데 (12/4)."""
+    for r in HEADER_ROWS.get(ws.title, []):
+        for cell in ws[r]:
+            if not isinstance(cell.value, str):
+                continue
+            cell.value = cell.value.replace("\n", " ")
+            need = _text_units(cell.value) + 3
+            letter = cell.column_letter
+            if (ws.column_dimensions[letter].width or 8.43) < need:
+                ws.column_dimensions[letter].width = need
+            a = copy(cell.alignment)
+            a.wrap_text, a.vertical = False, "center"
+            cell.alignment = a
+        ws.row_dimensions[r].height = 24
+    for row in ws.iter_rows(min_row=3):
+        for cell in row:
+            if cell.value is None and not cell.border.left.style:
+                continue
+            if cell.row in HEADER_ROWS.get(ws.title, []):
+                continue
+            a = copy(cell.alignment)
+            a.vertical = "center"
+            if isinstance(cell.value, str) and cell.value.startswith("※"):
+                a.wrap_text = False  # 표 아래 안내 문장은 한 줄로 길게 (좁은 A칸에서 세로로 늘어지지 않게)
+            cell.alignment = a
 
 
 def _task_name(task: str) -> str:
@@ -190,6 +223,35 @@ def _basic_info(ws, site: dict | None, rows: list[dict], today: date, interviews
     fit_rows(ws, range(4, 13))
 
 
+FOUND_PHOTO_BOX = (130, 78)  # 위험성평가표 '찾은 경로' 칸에 넣는 사진 크기 (12/4)
+
+
+def _found_photos(ws, rows: list[dict], photos: list | None) -> None:
+    """사진에서 찾은 위험은 '찾은 경로' 칸에 그 사진을 작게 넣고 아래에 '사진 n'을 적는다 (12/4)."""
+    if not photos:
+        return
+    ws.column_dimensions["C"].width = max(ws.column_dimensions["C"].width or 0, 20)
+    for i, r in enumerate(rows):
+        n, number = 5 + i, int(r.get("사진번호") or 0)
+        if not 1 <= number <= len(photos):
+            continue
+        try:
+            picture = _small_photo(photos[number - 1], FOUND_PHOTO_BOX)
+        except Exception:
+            continue
+        cell = ws[f"C{n}"]
+        cell.value = f"사진 {number}"
+        cell.alignment = Alignment(horizontal="center", vertical="bottom", wrap_text=True)
+        ws.row_dimensions[n].height = max(ws.row_dimensions[n].height or 0, picture.height * 72 / 96 + 22)
+        col_px = ws.column_dimensions["C"].width * 7 + 5
+        picture.anchor = OneCellAnchor(
+            _from=AnchorMarker(col=2, colOff=pixels_to_EMU(int(max((col_px - picture.width) / 2, 0))),
+                               row=n - 1, rowOff=pixels_to_EMU(5)),
+            ext=XDRPositiveSize2D(pixels_to_EMU(picture.width), pixels_to_EMU(picture.height)),
+        )
+        ws.add_image(picture)
+
+
 def _risk_table(ws, rows: list[dict], cached: dict) -> None:
     # 양식 설명에서 "예시" 문장만 뺀다 (실제 결과이므로)
     if isinstance(ws["A2"].value, str):
@@ -230,17 +292,17 @@ AFTER_PHOTO_HINT = "개선 후 사진 첨부\n(삽입 → 그림 → 셀에 배�
 PHOTO_ROW_HEIGHT = 84  # 사진이 들어가는 줄 높이 (포인트)
 
 
-def _small_photo(data: bytes):
+def _small_photo(data: bytes, box: tuple = PHOTO_BOX):
     """보고서에 넣을 작은 사진 (파일이 너무 커지지 않게 줄인다). 칸 가운데 놓는 건 _center_in_cell"""
     from openpyxl.drawing.image import Image as XLImage
     from PIL import Image
 
     img = Image.open(BytesIO(data)).convert("RGB")
-    img.thumbnail((PHOTO_BOX[0] * 2, PHOTO_BOX[1] * 2))
+    img.thumbnail((box[0] * 2, box[1] * 2))
     buf = BytesIO()
     img.save(buf, "JPEG", quality=80)
     picture = XLImage(BytesIO(buf.getvalue()))
-    ratio = min(PHOTO_BOX[0] / img.width, PHOTO_BOX[1] / img.height)
+    ratio = min(box[0] / img.width, box[1] / img.height)
     picture.width, picture.height = int(img.width * ratio), int(img.height * ratio)
     return picture
 
@@ -444,6 +506,14 @@ def build_report(result: dict, site: dict | None = None, today: date | None = No
     _basic_info(wb["기본정보"], site, rows, today, interviews, kind)
     _interview(wb["근로자 청취"], interviews, rows)
     _risk_table(wb["위험성평가표"], rows, cached["위험성평가표"])
+    for ws in wb.worksheets:
+        _tidy(ws)  # 머리글 한 줄·칸 너비를 먼저 정해야 사진을 가운데 놓을 수 있다
+    fit_rows(wb["기본정보"], range(4, 13))  # 표 안 줄만 (아래 안내 문장은 한 줄로 길게 두기)
+    fit_rows(wb["위험성평가표"], range(5, 5 + len(rows)))
+    fit_rows(wb["근로자 청취"], range(5, 5 + (len(interviews) if interviews else 3)))
+    for r in range(5, 8):  # 판정기준 3×3 표 줄 높이
+        wb["판정기준"].row_dimensions[r].height = 22
+    _found_photos(wb["위험성평가표"], rows, photos)
     strict = J.is_strict(site) if strict is None else strict  # 설정 · 백업의 엄격 기준 (12/4)
     _action_plan(wb["감소대책 실행계획"], rows, today, cached["감소대책 실행계획"], photos, strict)
     _criteria(wb["판정기준"], strict)
@@ -451,6 +521,8 @@ def build_report(result: dict, site: dict | None = None, today: date | None = No
     _color_levels(wb["감소대책 실행계획"], ["C5:C60", "H5:H60"])
     _color_levels(wb["판정기준"], ["B5:D7"])
     CS.add_to_report(wb, checklist, site, today)
+    for ws in wb.worksheets:
+        _tidy(ws)  # 마지막에 한 번 더: 나중에 채운 칸도 위아래 가운데
     wb.calculation.fullCalcOnLoad = True  # 엑셀이 열 때 수식을 다시 계산
     out = BytesIO()
     wb.save(out)
