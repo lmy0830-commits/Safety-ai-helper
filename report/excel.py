@@ -58,7 +58,7 @@ WORDING = {
     "판정기준": {
         "A1": "위험성 판단 기준 (평가 전 확정)",
         "A2": "「사업장 위험성평가에 관한 지침」 제11조에 따라 평가 전에 정한 기준으로 위험성을 판단합니다. "
-              "판단 방법: 위험성 수준 3단계 판단법(지침 제9조제3호). 기준표 출처: 고용노동부 「새로운 위험성평가 안내서」(2023) 157~158쪽",
+              "판단 방법: 위험성 수준 3단계 판단법(지침 제9조제3호). 기준표: 고용노동부 「새로운 위험성평가 안내서」(2023) 157~158쪽을 바탕으로 사업장이 정함",
         "A4": "안전조치 상태 \\ 피해 정도",
         "B12": "휴업이 필요 없는 가벼운 부상이거나, 필요한 안전조치가 잘 되어 있음 (사망·장애 위험 포함)",
         "A15": "※ 사망·중상 위험이지만 점검 결과·사진·설명으로 안전조치를 확인할 수 없는 경우 '상'으로 판정하고 "
@@ -176,6 +176,14 @@ def _legend(ws) -> None:
         head.font = Font(name="맑은 고딕", size=9)
         head.alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[row].height = 20
+
+
+def _note_width(ws, cell) -> int:
+    """고정된 줄(머리글)의 메모는 한 줄로 넓게: 여러 줄이면 고정선 아래가 잘린다 (12/5)"""
+    frozen = ws.freeze_panes
+    if frozen and cell.row < ws[frozen].row and cell.comment:
+        return min(len(cell.comment.text) * 12 + 24, 520)
+    return 260
 
 
 def _note_anchor(ws, cell, width_px: int = 260) -> str:
@@ -346,8 +354,9 @@ def _risk_table(ws, rows: list[dict], cached: dict) -> None:
     for k in range(EXTRA_ROWS):
         n = 5 + len(rows) + k
         cached.update({f"J{n}": "", f"L{n}": "", f"N{n}": ""})
-    if comment:
-        ws["M5"].comment = Comment(comment.text, comment.author)
+    if comment:  # 머리글(고정된 줄)에 달아야 아래로 내려도 메모가 보인다 (12/5)
+        ws["M5"].comment = None
+        ws["M4"].comment = Comment(comment.text, comment.author)
 
 
 PHOTO_COLS = ("O", "P")  # 개선 전 사진, 개선 후 사진 (12/1, 양식 파일은 그대로 두고 코드가 칸을 더함)
@@ -594,7 +603,7 @@ def build_report(result: dict, site: dict | None = None, today: date | None = No
         for row in ws.iter_rows():
             for cell in row:
                 if cell.comment:
-                    anchors[(cell.row - 1, cell.column - 1)] = _note_anchor(ws, cell)
+                    anchors[(cell.row - 1, cell.column - 1)] = _note_anchor(ws, cell, _note_width(ws, cell))
     wb.calculation.fullCalcOnLoad = True  # 엑셀이 열 때 수식을 다시 계산
     out = BytesIO()
     wb.save(out)
