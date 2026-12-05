@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
-PER_PERSON = 10  # 한 사람 하루 (체험 한 번에 보통 2~4번)
+PER_PERSON = 30  # 한 사람 하루 (12/5: 1~6단계+조치·TBM까지 하면 10번을 넘어서 30번으로. 앱 전체 하루 한도는 그대로)
 PER_MINUTE = 12  # 앱 전체 1분 (진짜 한도 15번보다 조금 적게)
 PER_DAY = 450    # 앱 전체 하루 (진짜 한도 500번보다 조금 적게, 발표·테스트 여유)
 
