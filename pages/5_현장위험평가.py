@@ -909,7 +909,7 @@ if original:
                         index=pd.Index(J.SAFETY_STATES, name="안전조치 \\ 다치면"),
                     )
                 )
-                st.caption("출처: 고용노동부 「새로운 위험성평가 안내서」(2023) 위험성 수준 3단계 판단법"
+                st.caption("판정표: 고용노동부 「새로운 위험성평가 안내서」(2023) 위험성 수준 3단계 판단법에 따라 정한 기준 (지침 제11조)"
                            + (" (엄격 기준: 기본 표에서 네 칸을 한 단계 높인 AHCHA! 기준)" if strict() else ""))
             with st.expander("자세히 보기 (보고서에 들어갈 칸)"):
                 detail = pd.DataFrame(final_rows).drop(
