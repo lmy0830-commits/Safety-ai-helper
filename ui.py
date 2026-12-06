@@ -156,7 +156,6 @@ hr { border-color: var(--ra-line) !important; margin: 1.6rem 0 !important; }
 [data-testid="stSidebar"] [data-testid="stSidebarNavLink"][aria-current="page"] span { color: var(--ra-blue); font-weight: 700; }
 [data-testid="stSidebar"] [data-testid="stNavSectionHeader"] { font-size: 12px; font-weight: 700; color: var(--ra-text-4); letter-spacing: 0; margin-top: 14px; }
 [data-testid="stSidebarHeader"] { padding-bottom: 0; }
-[data-testid="stSidebar"] [data-testid="stCaptionContainer"] { white-space: normal !important; }  /* 12/6: 안내 글이 옆으로 잘림 */
 
 /* ---------- 새로 만든 조각 ---------- */
 .ra-rows, .ra-six, .ra-steps { padding-left: 0 !important; margin-left: 0 !important; }
@@ -228,7 +227,7 @@ hr { border-color: var(--ra-line) !important; margin: 1.6rem 0 !important; }
 .ra-stat .l { display: block; font-size: 13px; color: var(--ra-text-3); margin-top: 2px; }
 .ra-tag { display: inline-block; font-size: 12px; font-weight: 700; color: var(--ra-blue); margin-right: 6px; }
 
-.st-key-ra_bridge, .st-key-ra_bridge_end { position: absolute !important; width: 0; height: 0; overflow: hidden; }
+.st-key-ra_bridge { position: absolute !important; width: 0; height: 0; overflow: hidden; }
 
 /* 사이드바 여는 >> 버튼을 '메뉴' 버튼으로 */
 [data-testid="stExpandSidebarButton"] {

@@ -9,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 from google.genai import types
-from PIL import Image, ImageOps
+from PIL import Image, ImageFilter, ImageOps, ImageStat
 
 # 모델·키·오류 안내·기록은 위험 평가와 체크리스트가 함께 쓰는 ai/common.py에 있다
 from ai.common import (
@@ -518,6 +518,20 @@ def base_rows() -> list[dict]:
 # 새로 넣은 구역만 평가해서 표 뒤에 더한다 (이미 평가한 줄 번호는 그대로 → 현장 확인 답·판정 고친 값 유지)
 
 
+BLUR_LIMIT = 200  # 12/6: 테스트 사진 21장은 433 이상, 흐리게 만든 사진은 72 → 그 사이
+
+
+@st.cache_data(show_spinner=False, max_entries=200)
+def photo_sharpness(data: bytes) -> float:
+    """사진이 얼마나 또렷한지 (윤곽선 밝기의 흩어진 정도). 낮을수록 흐리거나 어둡다. AI 횟수를 쓰지 않는다 (#25)"""
+    try:
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("L")
+    except Exception:
+        return 1e9  # 못 읽는 사진은 알리지 않는다
+    im.thumbnail((800, 800))
+    return ImageStat.Stat(im.filter(ImageFilter.FIND_EDGES)).var[0]
+
+
 def new_zone() -> dict:
     n = st.session_state.get("구역_다음번호", 0) + 1
     st.session_state["구역_다음번호"] = n
@@ -596,6 +610,10 @@ for i, z in enumerate(zone_list, start=1):
                     st.session_state.pop(kept_key, None)
                     st.rerun()
             uploads[z["id"]] = kept
+            blurry = [name for name, data in kept if photo_sharpness(data) < BLUR_LIMIT]
+            if blurry:
+                st.warning(f"흐리거나 어두운 사진 같아요: {', '.join(blurry)}. 이대로면 AI가 위험을 잘못 볼 수 있어요. "
+                           "가능하면 가까이에서 다시 찍어 올려 주세요.", icon="📷")
 if st.button("+ 구역 추가", width="stretch", help="다른 구역(예: 하역장 → 포장실)을 따로 넣어요. 작업 상황과 사진을 구역마다 적어요."):
     zone_list.append(new_zone())
     st.rerun()
