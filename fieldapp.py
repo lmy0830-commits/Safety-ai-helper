@@ -24,7 +24,7 @@ STORE_KEY = "ra.streamlit.v1"
 
 # 평가 화면들이 쓰는 기억 칸 (하던 평가만 지울 때 이것들을 지운다)
 ASSESS_KEYS_PREFIX = ("사업장", "청취", "체크리스트", "위험평가", "현장확인", "구역", "작업", "업종", "5단계", "3단계", "4단계",
-                      "법령", "점검", "AI추천", "편집", "2단계")
+                      "법령", "점검", "AI추천", "편집", "2단계", "근로자수")
 
 
 def today() -> date:
@@ -113,6 +113,20 @@ def sync() -> None:
             st.session_state["_app_saved"] = json.dumps(data, ensure_ascii=False, default=str)
             # 여기서 다시 실행하지 않는다: 메뉴(st.navigation)를 부르기 전에 다시 실행하면 'Page not found'가 뜬다.
             # 이번 실행에서 바로 아래 화면들이 불러온 기록을 쓴다.
+
+
+def flush() -> None:
+    """app.py가 화면을 다 그린 뒤 부른다 (12/6): 화면에서 바꾼 담당·기한·메모 등을 바로 저장한다.
+    sync()는 화면보다 먼저 돌아서, 마지막에 바꾼 것이 다음 실행 때까지 저장되지 않았다 (그 사이 새로고침하면 사라짐)."""
+    if not ready():
+        return
+    text = json.dumps(app(), ensure_ascii=False, default=str)
+    if text == st.session_state.get("_app_saved"):
+        return
+    st.session_state["_app_saved"] = text
+    with st.container(key="ra_bridge_end"):
+        _bridge(data={"need": False, "save": text, "clear": False}, key="ra_ls_end",
+                on_loaded_change=lambda: None, on_saveError_change=lambda: None)
 
 
 def wait_until_ready() -> None:

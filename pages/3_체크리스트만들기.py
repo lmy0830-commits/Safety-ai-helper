@@ -17,7 +17,7 @@ from report import checklist_sheet as CS
 from ai.checklist import generate_checklist
 from ai.common import handle_ai_error, has_api_key
 from ai.examples import load_example
-from ai.limits import remaining_for_me
+from ai.limits import PER_PERSON, remaining_for_me
 from ai.field_check import ensure_ids
 from pages.checklist_editor import reset_editor_state, show_checklist_editor  # 항목 편집 (③ 화면)
 from pages.rerun_confirm import confirm_rerun
@@ -118,7 +118,7 @@ elif run_ai:
 
 # 남은 횟수는 버튼을 처리한 뒤에 적는다 (먼저 적으면 방금 쓴 1번이 빠진 숫자가 보임)
 count_area.caption(
-    f"AI를 {remaining_for_me()}번 더 쓸 수 있어요 (무료 AI를 모두가 나눠 써서 한 사람당 하루 10번). "
+    f"AI를 {remaining_for_me()}번 더 쓸 수 있어요 (무료 AI를 모두가 나눠 써서 한 사람당 하루 {PER_PERSON}번). "
     "AI 없이 보려면 \"예시로 체험하기\"를 눌러 주세요."
 )
 

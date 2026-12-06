@@ -30,8 +30,10 @@ st.write("작업 전 5~10분 동안 오늘 작업과 조심할 것을 함께 확
 day = st.date_input("날짜", value=FA.today(), format="YYYY-MM-DD", key="tbm_day", max_value=FA.today())
 key = day.isoformat()
 saved = data["tbm"].get(key, {})
+# 12/6: 저장 전에 'QR 만들기'나 다른 메뉴에 갔다 오면 적던 것이 사라졌다 → 적는 중인 것을 따로 담아 둔다
+draft = st.session_state.setdefault("tbm_draft", {}).setdefault(key, {})
 
-work = st.text_area("오늘 작업", value=saved.get("work", ""), key=f"tbm_work_{key}", height=80,
+work = st.text_area("오늘 작업", value=draft.get("work", saved.get("work", "")), key=f"tbm_work_{key}", height=80,
                     placeholder="예: 2번 라인 금형 교체, 오후 하역 3대", max_chars=300)
 
 # 조심할 것: 남은 조치에서 고르기 + 직접 적기
@@ -39,18 +41,19 @@ todo = FA.open_actions()
 suggest = [f"{a['hazard']} → {a['measure']}" if a.get("measure") else a["hazard"] for a in todo][:12]
 picked = st.multiselect(
     "오늘 조심할 것 (남은 조치에서 고르기)", suggest,
-    default=[x for x in saved.get("cautions", []) if x in suggest], key=f"tbm_pick_{key}",
+    default=[x for x in draft.get("picked", saved.get("cautions", [])) if x in suggest], key=f"tbm_pick_{key}",
     placeholder="위험성평가에서 고쳐야 한다고 나온 것" if suggest else "남은 조치가 없어요",
 )
 typed = st.text_area(
     "직접 적기 (한 줄에 하나)", key=f"tbm_typed_{key}", height=90, max_chars=600,
-    value="\n".join(x for x in saved.get("cautions", []) if x not in suggest),
+    value=draft.get("typed", "\n".join(x for x in saved.get("cautions", []) if x not in suggest)),
     placeholder="예: 지게차 후진할 때 뒤에 서지 않기",
 )
 cautions = picked + [line.strip() for line in typed.splitlines() if line.strip()]
 
-workers = st.number_input("참석 인원 (명)", min_value=0, max_value=999, value=int(saved.get("count", 0)),
+workers = st.number_input("참석 인원 (명)", min_value=0, max_value=999, value=int(draft.get("count", saved.get("count", 0))),
                           key=f"tbm_count_{key}", help="이름은 적지 않아요. 서명은 종이 참여 명단에 받아요.")
+draft.update(work=work, picked=picked, typed=typed, count=int(workers))
 # 근로자 화면(QR)용 번역: 오늘 일지이고 현장 코드가 있을 때만 저장 버튼이 둘로 나뉜다 (12/5)
 # '한국어로만 저장'은 AI를 쓰지 않고, '다른 언어로도 저장'은 국기 6개 언어로 한 번에 번역한다 (AI 1번)
 show_workers = bool(data["siteCode"]) and key == FA.today().isoformat()
@@ -87,6 +90,7 @@ if ko_only or with_trans:
                "translations": translations, "savedAt": FA.now_text()}
         data["tbm"][key] = tbm
         FA.push_tbm(key, tbm)
+        st.session_state["tbm_draft"].pop(key, None)  # 저장했으니 적던 것은 비운다
         st.session_state["_toast"] = "TBM 일지를 저장했어요" + (" · 근로자 화면에도 보여요" if data["siteCode"] else "") + note
         st.rerun()
 
