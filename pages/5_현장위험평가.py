@@ -26,7 +26,7 @@ from ai import tasks as TK
 from ai import judgment as J
 from ai.laws import basis_candidates, candidates_text, pick_basis
 from ai.examples import load_example
-from ai.limits import remaining_for_me
+from ai.limits import PER_PERSON, remaining_for_me
 from ai import field_check as FC
 import fieldapp as FA
 from ai import interview as IV
@@ -482,6 +482,7 @@ def render_result_table(rows: list[dict], photos: list | None = None) -> str:
 
 # ---------------- 화면 ----------------
 
+st.set_page_config(page_title="5단계 현장 위험 평가", layout="centered")
 st.html(PAGE_STYLE)
 st.title("5 / 6 · 현장 위험 평가")
 st.progress(5 / 6)
@@ -531,15 +532,15 @@ def zones() -> list[dict]:
 
 st.caption("💡 지금 하고 있는 안전조치도 같이 적어 주세요. 확인되지 않는 안전조치는 '없음'으로 보고 판정해요.")
 st.warning("얼굴이 나오거나 회사 내부 정보가 담긴 사진은 올리지 마세요.")
-# 올리기 칸의 글자(Drag and drop, Browse files, 200MB)는 Streamlit이 영어로만 보여줘서 한국어로 먼저 알려 준다 (#23)
+# 올리기 칸의 글자(Upload, 200MB)는 Streamlit이 영어로만 보여줘서 한국어로 먼저 알려 준다 (#23)
 st.caption(
-    "📷 사진 칸의 **Browse files**(파일 고르기)를 누르거나 사진을 끌어다 놓으세요. "
+    "📷 사진 칸의 **Upload**(사진 올리기)를 누르거나 사진을 끌어다 놓으세요. "
     f"jpg·png 사진 구역마다 최대 {MAX_UPLOAD}장, 한 장에 200MB까지예요. 휴대폰은 누르면 바로 찍을 수 있어요. "
     "넓은 현장은 **+ 구역 추가**로 구역마다 나눠 넣으면 한 표에 모여요."
 )
 
 has_result = bool(st.session_state.get("위험평가_원본"))
-uploads: dict[int, list] = {}  # 구역 id → 이번에 올린 사진 파일들
+uploads: dict[int, list] = {}  # 구역 id → 올린 사진 (이름, 내용) 목록
 zone_list = zones()
 for i, z in enumerate(zone_list, start=1):
     with st.container(border=True):
@@ -570,6 +571,10 @@ for i, z in enumerate(zone_list, start=1):
                 help="지금 하고 있는 안전조치(덮개, 난간, 유도자, 보호구 등)도 같이 적어 주세요. "
                 "확인할 수 없는 안전조치는 '없음'으로 보고 판정해서, 적지 않으면 위험성이 높게 나와요.",
             )
+            # 12/6: 사진 칸은 다른 단계에 갔다 오면 비워진다 → 올린 사진을 따로 담아 두고 돌아오면 그걸 쓴다
+            photo_key, kept_key, seen_key = (f"구역사진_{z['id']}", f"구역사진_보관_{z['id']}",
+                                             f"구역사진_본수_{z['id']}")
+            came_back = photo_key not in st.session_state  # 다른 단계에 갔다 와서 사진 칸이 새로 생김
             files = list(st.file_uploader(
                 f"사진 (선택, 최대 {MAX_UPLOAD}장)", type=["jpg", "jpeg", "png"], accept_multiple_files=True,
                 key=f"구역사진_{z['id']}",
@@ -578,7 +583,19 @@ for i, z in enumerate(zone_list, start=1):
             if len(files) > MAX_UPLOAD:
                 st.warning(f"사진은 {MAX_UPLOAD}장까지만 봐요. 앞의 {MAX_UPLOAD}장만 쓸게요.")
                 files = files[:MAX_UPLOAD]
-            uploads[z["id"]] = files
+            if files:
+                st.session_state[kept_key] = [(f.name, f.getvalue()) for f in files]
+            elif not came_back and st.session_state.get(seen_key, 0):
+                st.session_state.pop(kept_key, None)  # 이 화면에서 사진 칸의 사진을 직접 지움
+            st.session_state[seen_key] = len(files)
+            kept = st.session_state.get(kept_key, [])
+            if kept and not files:
+                st.caption(f"앞에서 올린 사진 {len(kept)}장이 그대로 있어요. 사진 칸에서 다시 고르면 바뀌어요.")
+                st.image([data for _, data in kept], width=80)
+                if st.button("올린 사진 비우기", key=f"구역사진_비우기_{z['id']}", type="tertiary"):
+                    st.session_state.pop(kept_key, None)
+                    st.rerun()
+            uploads[z["id"]] = kept
 if st.button("+ 구역 추가", width="stretch", help="다른 구역(예: 하역장 → 포장실)을 따로 넣어요. 작업 상황과 사진을 구역마다 적어요."):
     zone_list.append(new_zone())
     st.rerun()
@@ -681,7 +698,7 @@ def evaluate_pending() -> None:
     no_photo_hits = []  # 사진을 넣었는데 사진에서 찾은 위험이 없는 구역 (#25: 흐린 사진 안내)
     for z in todo:
         files = uploads.get(z["id"], [])
-        images = [shrink_photo(f.getvalue()) for f in files]
+        images = [shrink_photo(data) for _, data in files]  # (이름, 사진 내용)
         groups = ZN.batches(list(range(len(images))))
         zone_added, ok, used, photo_hits = 0, True, 0, 0
         for n, group in enumerate(groups, start=1):
@@ -717,7 +734,7 @@ def evaluate_pending() -> None:
                 rows = part["위험요인"]
                 zone_added = len(rows)
         photos_all += [data for data, _ in images[:used]]
-        names += [f.name for f in files[:used]]
+        names += [name for name, _ in files[:used]]
         added += zone_added
         if not ok:
             break
@@ -771,7 +788,7 @@ if run_ai:
 
 # 남은 횟수는 버튼을 처리한 뒤에 적는다 (먼저 적으면 방금 쓴 1번이 빠진 숫자가 보임)
 count_area.caption(
-    f"AI를 {remaining_for_me()}번 더 쓸 수 있어요 (무료 AI를 모두가 나눠 써서 한 사람당 하루 10번). "
+    f"AI를 {remaining_for_me()}번 더 쓸 수 있어요 (무료 AI를 모두가 나눠 써서 한 사람당 하루 {PER_PERSON}번). "
     "AI 없이 보려면 \"예시로 체험하기\"를 눌러 주세요."
 )
 
@@ -906,7 +923,7 @@ if original:
                 st.table(
                     pd.DataFrame(
                         {sev: [J.display_name(J.table(strict())[state][sev]) for state in J.SAFETY_STATES] for sev in J.SEVERITIES},
-                        index=pd.Index(J.SAFETY_STATES, name="안전조치 \\ 다치면"),
+                        index=pd.Index(J.SAFETY_STATES, name="안전조치 / 다치면"),
                     )
                 )
                 st.caption("판정표: 고용노동부 「새로운 위험성평가 안내서」(2023) 위험성 수준 3단계 판단법에 따라 정한 기준 (지침 제11조)"

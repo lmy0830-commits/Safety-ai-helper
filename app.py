@@ -78,3 +78,4 @@ FA.sync()  # 이 브라우저에 넣어 둔 조치·TBM 기록 읽기·쓰기 (#
 if st.session_state.get("_toast"):
     st.toast(st.session_state.pop("_toast"))
 st.navigation(PAGES).run()
+FA.flush()  # 12/6: 화면에서 바꾼 것을 바로 브라우저에 저장 (새로고침해도 남게)
