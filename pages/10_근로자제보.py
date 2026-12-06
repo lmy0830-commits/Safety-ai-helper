@@ -56,7 +56,8 @@ if not data["siteCode"]:
 code = FA.ensure_site()
 parts = urlsplit(st.context.url or "")
 base = f"{parts.scheme}://{parts.netloc}" if parts.netloc else ""
-link = f"{base}/?w={code}"
+# 12/6: embed=true를 붙이면 휴대폰에서 Streamlit의 Fork·GitHub·왕관 버튼이 안 보인다 (입력 칸을 가리던 것)
+link = f"{base}/?w={code}&embed=true"
 
 ui.section("QR", f"현장 코드 {code}")
 qr = segno.make(link, error="m")

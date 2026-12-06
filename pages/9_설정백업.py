@@ -58,7 +58,7 @@ if up and st.button("이 백업으로 바꾸기", width="stretch"):
         recs = fresh.get("records") or []
         if not st.session_state.get("사업장") and recs and recs[0].get("site"):
             st.session_state["사업장"] = copy.deepcopy(recs[0]["site"])
-        st.session_state["_toast"] = "백업을 불러왔어요. 평가 기록·조치·TBM과 마지막 사업장 정보가 돌아왔어요"
+        st.session_state["_toast"] = "백업을 불러왔어요. 평가 기록·조치·TBM과 마지막 사업장 정보가 돌아왔어요. 근로자 QR은 '근로자 제보 · QR'에서 새로 만들어 주세요"
         st.rerun()
     except (ValueError, AttributeError):
         st.warning("백업 파일을 읽지 못했어요. 이 앱에서 받은 백업 파일인지 확인해 주세요.")
