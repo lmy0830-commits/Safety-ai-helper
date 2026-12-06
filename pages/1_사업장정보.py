@@ -34,6 +34,7 @@ except (OSError, ValueError, KeyError, TypeError, AttributeError) as settings_er
 # 저장 전에 다른 단계에 갔다 와도 고른 업종이 남게 한다 (업종이 바뀌면 작업 버튼 목록도 바뀌므로)
 if st.session_state.get("업종_입력_기준") != saved:
     st.session_state["업종_입력"] = saved.get("업종")
+    st.session_state["근로자수_입력"] = int(saved.get("근로자수", 10))
     st.session_state["업종_입력_기준"] = saved
 saved_industry = st.session_state.get("업종_입력")
 industry = st.selectbox(
@@ -48,9 +49,10 @@ workers = st.number_input(
     "근로자 수 (명)",
     min_value=1,
     max_value=100000,
-    value=int(saved.get("근로자수", 10)),
+    value=int(st.session_state.get("근로자수_입력", saved.get("근로자수", 10))),  # 12/6: 저장 전에 다른 단계 갔다 와도 남게
     step=1,
 )
+st.session_state["근로자수_입력"] = int(workers)
 
 # ---------------- 주요 작업: 고르기 + 자세히 적기 (12/1 결정, ② AI·배포) ----------------
 st.markdown("**어떤 작업을 평가할까요?**")

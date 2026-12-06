@@ -17,7 +17,7 @@ def _kept() -> str:
 
 def body() -> None:
     kept = _kept()
-    st.write("평가를 마치면 그 결과로 평가 기록, 조치 목록, TBM 일지가 만들어져요. 둘 중에 골라 주세요. 지운 것은 되돌릴 수 없어요.")
+    st.write("평가를 마치면 그 결과로 평가 기록, 조치 목록, TBM 일지가 만들어져요. 지운 것은 되돌릴 수 없어요.")
     if st.button("모두 지우기 (처음 상태로)", type="primary", width="stretch", key="reset_all"):
         FA.wipe_all()
         st.session_state["_toast"] = "이 브라우저의 기록을 모두 지웠어요. 처음 상태예요"
