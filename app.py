@@ -55,7 +55,10 @@ WORKER = st.Page("pages/11_근로자화면.py", title="오늘 안전", url_path=
 # 왼쪽 메뉴를 좁혀도 아래 이름이 한 줄에 다 들어가는 너비까지만 줄어들게 한다 (11/28)
 st.html(
     "<style>section[data-testid='stSidebar'] { min-width: 270px !important; }"
-    " section[data-testid='stSidebar'] [data-testid='stCaptionContainer'] { white-space: nowrap; }"
+    # 12/6: 아래 안내 글(새로고침하면 지워져요…)이 한 줄로 옆으로 잘려서 줄바꿈하게 바꿈
+    " section[data-testid='stSidebar'] [data-testid='stCaptionContainer'] { white-space: normal; }"
+    # 브라우저 저장 다리(fieldapp.py)는 화면에 자리를 차지하지 않게
+    " .st-key-ra_bridge, .st-key-ra_bridge_end { position: absolute !important; width: 0; height: 0; overflow: hidden; }"
     # 왼쪽 메뉴를 펼쳤을 때 스택형 로고가 너무 작지 않게 (Streamlit 기본은 높이 32px까지)
     " [data-testid='stSidebarHeader'] { height: auto; padding-top: 1.25rem; padding-bottom: 0.75rem; align-items: flex-start; }"
     " [data-testid='stSidebarHeader'] [data-testid='stSidebarLogo'] { height: 64px; max-width: 100%; }"
