@@ -59,7 +59,7 @@ WORDING = {
         "A1": "위험성 판단 기준 (평가 전 확정)",
         "A2": "「사업장 위험성평가에 관한 지침」 제11조에 따라 평가 전에 정한 기준으로 위험성을 판단합니다. "
               "판단 방법: 위험성 수준 3단계 판단법(지침 제9조제3호). 기준표: 고용노동부 「새로운 위험성평가 안내서」(2023) 157~158쪽을 바탕으로 사업장이 정함",
-        "A4": "안전조치 상태 \\ 피해 정도",
+        "A4": "안전조치 상태 / 피해 정도",  # 12/6: 역슬래시는 한글 글꼴에서 ₩로 보임
         "B12": "휴업이 필요 없는 가벼운 부상이거나, 필요한 안전조치가 잘 되어 있음 (사망·장애 위험 포함)",
         "A15": "※ 사망·중상 위험이지만 점검 결과·사진·설명으로 안전조치를 확인할 수 없는 경우 '상'으로 판정하고 "
                "'확인 필요'로 표시하여 현장 확인을 거칩니다.",
@@ -178,27 +178,33 @@ def _legend(ws) -> None:
     ws.row_dimensions[row].height = 20
 
 
+def _in_header(ws, cell) -> bool:
+    """틀 고정으로 늘 보이는 머리글 줄인지"""
+    frozen = ws.freeze_panes
+    return bool(frozen) and cell.row < ws[frozen].row
+
+
 def _note_width(ws, cell) -> int:
     """고정된 줄(머리글)의 메모는 한 줄로 넓게: 여러 줄이면 고정선 아래가 잘린다 (12/5)"""
-    frozen = ws.freeze_panes
-    if frozen and cell.row < ws[frozen].row and cell.comment:
+    if _in_header(ws, cell) and cell.comment:
         return min(len(cell.comment.text) * 12 + 24, 520)
     return 260
 
 
-def _note_anchor(ws, cell, width_px: int = 260) -> str:
-    """메모 상자 위치·크기 (VML Anchor). 칸 오른쪽, 같은 줄 위쪽부터 글 길이만큼만 (12/4: 너무 크고 틀 고정에 잘림)."""
+def _note_anchor(ws, cell, width_px: int = 260, header: bool = False) -> str:
+    """메모 상자 위치·크기 (VML Anchor). 칸 오른쪽, 같은 줄 위쪽부터 글 길이만큼만 (12/4: 너무 크고 틀 고정에 잘림).
+    header: 고정된 머리글 메모는 한 칸 더 오른쪽·한 줄 위에 둔다 (12/6: 옆 머리글 '수정 여부'를 가림)"""
     text = cell.comment.text if cell.comment else ""
     per_line = max(int(width_px / 12), 1)  # 9pt 한글 한 글자 약 12px
     height_px = (-(-len(text) // per_line)) * 16 + 12
     col_px = lambda c: int((ws.column_dimensions[get_column_letter(c + 1)].width or 8.43) * 7 + 5)
     row_px = lambda r: int((ws.row_dimensions[r + 1].height or 15) * 96 / 72)
-    left_col, left_off = cell.column, 8  # 0부터 센 번호로 칸 바로 오른쪽
+    left_col, left_off = cell.column + (1 if header else 0), 8  # 0부터 센 번호로 칸 바로 오른쪽
     c, remain = left_col, width_px + left_off
     while remain > col_px(c):
         remain -= col_px(c)
         c += 1
-    top_row = cell.row - 1
+    top_row = cell.row - (2 if header and cell.row > 1 else 1)
     r, rest = top_row, height_px + 2
     while rest > row_px(r):
         rest -= row_px(r)
@@ -603,7 +609,7 @@ def build_report(result: dict, site: dict | None = None, today: date | None = No
         for row in ws.iter_rows():
             for cell in row:
                 if cell.comment:
-                    anchors[(cell.row - 1, cell.column - 1)] = _note_anchor(ws, cell, _note_width(ws, cell))
+                    anchors[(cell.row - 1, cell.column - 1)] = _note_anchor(ws, cell, _note_width(ws, cell), header=_in_header(ws, cell))
     wb.calculation.fullCalcOnLoad = True  # 엑셀이 열 때 수식을 다시 계산
     out = BytesIO()
     wb.save(out)
