@@ -15,7 +15,21 @@ STEPS = [
 ]
 
 st.image("assets/logo/ahcha_wide.png", width=260)  # AHCHA!(아차) 가로형 로고 (#100)
-st.title("아차 하기 전에, AI 위험성평가 도우미")
+# 제목 (12/7): 기본 크기로는 컴퓨터에서 '미'만 다음 줄로 내려갔다.
+# 넓은 화면은 크고 굵게 한 줄, 좁은 화면(휴대폰, 왼쪽 메뉴를 펼친 좁은 창)은 "아차 하기 전에," / "AI 위험성평가 도우미" 두 줄.
+# 글자 크기는 화면 전체가 아니라 제목 칸 폭(cqi)에 맞춘다.
+st.html("""<style>
+.st-key-home_title { container-type: inline-size; }
+.st-key-home_title h1 { font-size: clamp(16px, 6.4cqi, 44px) !important; letter-spacing: -0.02em; }
+.st-key-home_title .tl { white-space: nowrap; }
+.st-key-home_title [data-testid='stHeaderActionElements'] { display: none; }
+@container (max-width: 600px) {
+  .st-key-home_title h1 { font-size: clamp(22px, 9cqi, 40px) !important; line-height: 1.3 !important; }
+  .st-key-home_title .tl { display: block; }
+}
+</style>""")
+with st.container(key="home_title"):
+    st.markdown('# <span class="tl">아차 하기 전에,</span> <span class="tl">AI 위험성평가 도우미</span>', unsafe_allow_html=True)
 st.subheader("안전 담당자가 없는 작은 사업장도 위험성평가 초안을 쉽게 만들 수 있어요.")
 st.write(
     "업종과 작업을 적고 현장 사진을 올리면, AI가 위험요인을 찾아 판정하고 "
