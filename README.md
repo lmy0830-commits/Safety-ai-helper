@@ -60,10 +60,23 @@ AHCHA!는 생성형 AI로 위험요인을 먼저 찾아 주고, 근로자가 겪
 
 위험성평가는 한 번 쓰고 끝나는 서류가 아닙니다. 6단계에서 <b>"평가 마치고 조치 목록 만들기"</b>를 누르면 왼쪽 메뉴 <b>평가 뒤 현장 관리</b>로 이어져, **위험을 고치고, 매일 알리고, 근로자의 목소리를 다시 받는** 흐름까지 이 앱 하나로 할 수 있습니다.
 
-| 조치 관리 | TBM 일지 | 근로자 제보 · QR |
-|:---:|:---:|:---:|
-| <img src="assets/readme/field_actions.png" width="230"> | <img src="assets/readme/field_tbm.png" width="230"> | <img src="assets/readme/field_worker.png" width="230"> |
-| 높음·중간 위험이 기한과 함께 조치 목록에 들어갑니다. 고친 뒤 완료 사진을 올리면 이행 결과로 남습니다 | 작업 전 회의에서 남은 조치 목록 중 오늘 조심할 것을 체크하고, 필요한 것은 한 줄씩 직접 적어 남깁니다 | 근로자는 QR을 찍어 오늘 조심할 것을 보고 위험한 것을 이름 없이 알립니다. 국기로 7개 나라 말을 고릅니다 |
+<table>
+<tr>
+<th width="33%">조치 관리</th>
+<th width="33%">TBM 일지</th>
+<th width="33%">근로자 제보 · QR</th>
+</tr>
+<tr>
+<td width="33%" align="center"><img src="assets/readme/field_actions.png" width="230"></td>
+<td width="33%" align="center"><img src="assets/readme/field_tbm.png" width="230"></td>
+<td width="33%" align="center"><img src="assets/readme/field_worker.png" width="230"></td>
+</tr>
+<tr>
+<td width="33%" align="center">높음·중간 위험이 기한과 함께 조치 목록에 들어갑니다. 고친 뒤 완료 사진을 올리면 이행 결과로 남습니다</td>
+<td width="33%" align="center">작업 전 회의에서 남은 조치 목록 중 오늘 조심할 것을 체크하고, 필요한 것은 한 줄씩 직접 적어 남깁니다</td>
+<td width="33%" align="center">근로자는 QR을 찍어 오늘 조심할 것을 보고 위험한 것을 이름 없이 알립니다. 국기로 7개 나라 말을 고릅니다</td>
+</tr>
+</table>
 
 ## ✨ FEATURES · 현재 동작하는 기능 (12/4 기준)
 
