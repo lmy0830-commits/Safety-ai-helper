@@ -6,6 +6,8 @@
      "작업상세": [{"작업", "하는 일", "설비·장비", "물질", "직접"}]}   (12/1 추가, ai/tasks.py)
 """
 
+from datetime import date
+
 import streamlit as st
 
 import fieldapp as FA
@@ -150,16 +152,61 @@ if added:
     else:
         st.session_state["청취"] = records = cleaned
 
+editing = st.session_state.get("청취_수정중")  # 고치고 있는 기록번호 (12/8: 저장한 뒤에 고칠 수 없던 것)
+
+
+def _start_edit(number: str) -> None:
+    st.session_state["청취_수정중"] = number
+    st.session_state["청취_수정_회차"] = st.session_state.get("청취_수정_회차", 0) + 1  # 칸을 지금 내용으로 새로 채운다
+
+
+def _stop_edit() -> None:
+    st.session_state.pop("청취_수정중", None)
+
+
 for i, r in enumerate(records):
     with st.container(border=True):
-        text_col, button_col = st.columns([5, 1])
+        if r["기록번호"] == editing:
+            # 고치기: 저장할 때와 같은 칸에 지금 내용을 채워 보여준다. 기록번호는 그대로 둔다
+            k = f"{r['기록번호']}_{st.session_state.get('청취_수정_회차', 0)}"
+            with st.form(f"청취_수정_{k}", border=False):
+                st.markdown(f"**{r['기록번호']} 고치기**")
+                left, right = st.columns(2)
+                e_job = left.text_input("직군", value=r["직군"], placeholder="예: 하역 담당 (이름 대신)", key=f"청취수정_직군_{k}")
+                e_day = right.date_input("면담일", value=date.fromisoformat(r["면담일"]) if r["면담일"] else None,
+                                         format="YYYY-MM-DD", key=f"청취수정_면담일_{k}")
+                e_story = st.text_area("경험담", value=r["경험담"], key=f"청취수정_경험담_{k}")
+                e_worker = st.text_input("근로자 의견", value=r["근로자 의견"], key=f"청취수정_근로자_{k}")
+                e_rater = st.text_input("평가자 의견", value=r["평가자 의견"], key=f"청취수정_평가자_{k}")
+                e_near = st.radio("다칠 뻔한 일(아차사고)인가요?", [IV.YES, IV.NO],
+                                  index=0 if r["아차사고"] == IV.YES else 1, horizontal=True,
+                                  key=f"청취수정_아차_{k}")
+                save_col, cancel_col = st.columns(2)
+                saved_edit = save_col.form_submit_button("고친 내용 저장", type="primary", width="stretch")
+                cancel_col.form_submit_button("취소", width="stretch", on_click=_stop_edit)
+            if saved_edit:
+                changed = {"기록번호": r["기록번호"], "직군": e_job, "면담일": e_day, "경험담": e_story,
+                           "근로자 의견": e_worker, "평가자 의견": e_rater, "아차사고": e_near}
+                fixed = IV.clean([changed])
+                if not fixed:
+                    st.warning("직군, 경험담, 의견 중 하나 이상 적어 주세요. 이 기록을 없애려면 취소한 뒤 '지우기'를 눌러 주세요.")
+                else:
+                    st.session_state["청취"] = [fixed[0] if x["기록번호"] == r["기록번호"] else x for x in records]
+                    _stop_edit()
+                    st.rerun()
+            continue
+        text_col, button_col = st.columns([4, 2], vertical_alignment="center")
         mark = " · ⚠️ 아차사고" if r["아차사고"] == IV.YES else ""
         text_col.markdown(f"**{r['기록번호']}** · {r['직군'] or '직군 없음'} · {r['면담일'] or '면담일 없음'}{mark}")
         details = [f"경험담: {r['경험담']}" if r["경험담"] else "",
                    f"근로자 의견: {r['근로자 의견']}" if r["근로자 의견"] else "",
                    f"평가자 의견: {r['평가자 의견']}" if r["평가자 의견"] else ""]
         text_col.caption("  \n".join(d for d in details if d))
-        if button_col.button("지우기", key=f"청취_지우기_{r['기록번호']}"):
+        buttons = button_col.container(horizontal=True, horizontal_alignment="right", gap="small")
+        buttons.button("수정하기", key=f"청취_수정버튼_{r['기록번호']}", on_click=_start_edit, args=(r["기록번호"],))
+        if buttons.button("지우기", key=f"청취_지우기_{r['기록번호']}"):
+            if editing == r["기록번호"]:
+                _stop_edit()
             st.session_state["청취"] = [x for x in records if x["기록번호"] != r["기록번호"]]
             st.rerun()
 if records:
