@@ -28,6 +28,7 @@ from openpyxl.formatting.rule import CellIsRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 from ai import interview as IV
+from ai import tasks as TK
 from ai import judgment as J
 from ai.common import PROJECT_ROOT
 from report import checklist_sheet as CS
@@ -283,7 +284,7 @@ def _basic_info(ws, site: dict | None, rows: list[dict], today: date, interviews
     site = site or {}
     tasks = [_task_name(r["작업"]) for r in rows if r.get("작업")]
     ws["B4"] = ""  # 사업장명: 앱이 받지 않음 (출력 후 직접 기재)
-    ws["D4"] = site.get("업종", "")
+    ws["D4"] = TK.industry_label(site)  # 12/10: '제조업 (식품 제조)', 세부 업종이 없으면 업종만
     ws["B5"] = site.get("근로자수", "")
     ws["D5"] = kind or ""  # 평가 구분: 앱에서 고른 최초·수시·정기 (12/4)
     ws["B6"] = today
