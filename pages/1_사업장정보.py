@@ -37,6 +37,7 @@ except (OSError, ValueError, KeyError, TypeError, AttributeError) as settings_er
 if st.session_state.get("업종_입력_기준") != saved:
     st.session_state["업종_입력"] = saved.get("업종")
     st.session_state["근로자수_입력"] = int(saved.get("근로자수", 10))
+    st.session_state["세부업종_입력"] = saved.get("세부업종", "")
     st.session_state["업종_입력_기준"] = saved
 saved_industry = st.session_state.get("업종_입력")
 industry = st.selectbox(
@@ -45,6 +46,16 @@ industry = st.selectbox(
     index=industries.index(saved_industry) if saved_industry in industries else 0,
 )
 st.session_state["업종_입력"] = industry
+# 12/10 실무자 의견(#118·#119 "업종이 너무 넓다"): 세부 업종은 선택. AI 체크리스트·위험 평가와 엑셀에 같이 넘긴다.
+# 2단계 법령 목록과 판정 기준은 위의 큰 업종 그대로 쓴다. 비워 두면 AI에게 가는 글이 전과 똑같다.
+sub_industry = st.text_input(
+    "세부 업종 (선택)",
+    value=st.session_state.get("세부업종_입력", saved.get("세부업종", "")),
+    max_chars=30,
+    placeholder="예: 식품 제조, 아파트 관리, 철골 공사",
+    help="적으면 AI가 체크리스트와 위험 평가를 업종에 더 맞게 만들어요. 법령 목록은 위 업종 기준이에요.",
+).strip()
+st.session_state["세부업종_입력"] = sub_industry
 
 # ---------------- 근로자 수 ----------------
 workers = st.number_input(
@@ -226,6 +237,7 @@ if st.button("다음: 관련 법령 보기", type="primary", width="stretch"):
     else:
         new_site = {
             "업종": industry,
+            "세부업종": sub_industry,
             "근로자수": int(workers),
             "주요작업": [r[TK.NAME] for r in detail_rows],
             "작업상세": detail_rows,
