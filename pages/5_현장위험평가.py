@@ -146,7 +146,9 @@ def build_request_text(
         parts.append(f"[작업 상황]\n{work_text}")
     if site:
         tasks = "\n".join(f"- {t}" for t in TK.task_lines(site))  # 1단계에서 자세히 적은 내용까지 (12/1)
-        parts.append(f"[사업장 정보]\n- 업종: {site.get('업종', '')}\n[주요 작업]\n{tasks}")
+        detail = str(site.get("세부업종", "")).strip()  # 12/10: 비면 전과 같은 글
+        parts.append(f"[사업장 정보]\n- 업종: {site.get('업종', '')}\n" + (f"- 세부 업종: {detail}\n" if detail else "")
+                     + f"[주요 작업]\n{tasks}")
         if strict():  # 설정 · 백업의 '엄격하게 판정하기' (12/4): 다치면이 애매하면 더 심한 쪽 (지시문 v4)
             parts.append("[판정 기준: 엄격] 이 사업장은 독성·화학물질, 고압가스, 위험한 기계처럼 사고가 나면 크게 다치는 것을 다룹니다.")
     if interviews:

@@ -68,7 +68,7 @@ if not site:
 
 # 입력한 사업장 정보를 한눈에 보여준다
 st.markdown(
-    f"- **업종**: {site['업종']}\n"
+    f"- **업종**: {TK.industry_label(site)}\n"
     f"- **근로자 수**: {site['근로자수']}명\n"
     f"- **주요 작업**: {', '.join(site['주요작업'])}"
 )
@@ -105,7 +105,8 @@ elif run_ai:
     else:
         try:
             with st.spinner("AI가 체크리스트를 만들고 있어요..."):
-                checklist = generate_checklist(site["업종"], site["근로자수"], TK.task_lines(site), OL.suggest(site))
+                checklist = generate_checklist(site["업종"], site["근로자수"], TK.task_lines(site), OL.suggest(site),
+                                               sub_industry=site.get("세부업종", ""))
         except Exception as e:  # 위험 평가와 같은 방식으로 원인 기록 + 쉬운 안내
             st.info(handle_ai_error(e, task="체크리스트"))
         else:

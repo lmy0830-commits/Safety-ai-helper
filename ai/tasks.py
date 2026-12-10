@@ -98,3 +98,11 @@ def task_lines(site: dict | None) -> list[str]:
 def missing_detail(rows: list[dict]) -> list[str]:
     """'무슨 일을 하나요?'를 비워 둔 작업 이름"""
     return [r[NAME] for r in rows if not r.get("하는 일")]
+
+
+def industry_label(site: dict | None) -> str:
+    """화면·엑셀에 보여 줄 업종: '제조업 (식품 제조)'. 세부 업종이 비어 있으면 업종만 (12/10, 실무자 의견 #118·#119)"""
+    if not site:
+        return ""
+    detail = str(site.get("세부업종", "")).strip()
+    return f"{site.get('업종', '')} ({detail})" if detail else str(site.get("업종", ""))

@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
+from ai import tasks as TK
 from ai.examples import load_example
 from pages.checklist_editor import SOURCE_OWN, reset_editor_state
 from report import checklist_sheet as CS
@@ -62,7 +63,7 @@ if st.session_state.get("체크리스트_예시"):
 
 site = st.session_state.get("사업장")
 if site:
-    st.caption(f"{site['업종']} · 근로자 {site['근로자수']}명 · 주요 작업: {', '.join(site['주요작업'])}")
+    st.caption(f"{TK.industry_label(site)} · 근로자 {site['근로자수']}명 · 주요 작업: {', '.join(site['주요작업'])}")
 
 st.subheader(f"점검 항목 {len(checklist)}개")
 summary_area = st.empty()  # 몇 개 확인했는지 안내 자리 (항목을 다 그린 뒤 채움)
