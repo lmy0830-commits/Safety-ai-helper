@@ -87,7 +87,8 @@ def clean_tasks(main_tasks: list[str]) -> list[str]:
 
 
 def build_request_text(
-    industry: str, worker_count: int, main_tasks: list[str], settings: dict, candidates: list[dict]
+    industry: str, worker_count: int, main_tasks: list[str], settings: dict, candidates: list[dict],
+    sub_industry: str = "",
 ) -> str:
     """AI에게 보낼 사업장 정보, 중점 재해유형, 근거 후보"""
     focus_lines = []
@@ -98,7 +99,8 @@ def build_request_text(
     return (
         "[사업장 정보]\n"
         f"- 업종: {industry}\n"
-        f"- 근로자 수: {worker_count}명\n"
+        + (f"- 세부 업종: {sub_industry}\n" if sub_industry else "")  # 12/10: 비면 전과 같은 글
+        + f"- 근로자 수: {worker_count}명\n"
         f"- 주요 작업:\n{task_lines}\n\n"
         f"[참고 재해유형] ({industry}에서 자주 나오는 유형. 주요 작업에 다른 위험이 있으면 그것이 먼저)\n" + "\n".join(focus_lines) + "\n\n"
         "[근거 후보] (번호. [업종/공통] 조항 - 확인할 것)\n" + candidates_text(candidates)
@@ -142,7 +144,8 @@ def _ask_ai(request_text: str, system_instruction: str, model_name: str) -> list
     return unique[:MAX_ITEMS]
 
 
-def generate_checklist(industry: str, worker_count: int, main_tasks: list[str], others: list[dict] | None = None) -> list[dict]:
+def generate_checklist(industry: str, worker_count: int, main_tasks: list[str], others: list[dict] | None = None,
+                       sub_industry: str = "") -> list[dict]:
     """사업장 정보(업종, 근로자 수, 주요 작업)로 점검 체크리스트를 만든다.
 
     industry: 업종 (설정/재해유형.json의 "업종별_자주나오는유형"에 있는 이름)
@@ -164,7 +167,7 @@ def generate_checklist(industry: str, worker_count: int, main_tasks: list[str], 
 
     candidates = basis_candidates(industry, others=others)  # others: 작업에 맞는 다른 법 (12/1 B안)
     pairs = _ask_ai(
-        build_request_text(industry, worker_count, tasks, settings, candidates),
+        build_request_text(industry, worker_count, tasks, settings, candidates, str(sub_industry or "").strip()),
         load_prompt(),
         MODEL_NAME,
     )
