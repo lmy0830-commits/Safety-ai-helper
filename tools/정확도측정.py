@@ -145,7 +145,11 @@ def score(answer: dict, ai_rows: list[dict]) -> dict:
         + (f" / 확인 위치: {a['확인 위치']}" if a.get("확인 위치") else "")
         for a in ai_rows if a.get("확인 필요")
     ]
-    return {"줄": lines, "더 찾은 것": [f"{a['재해유형']}: {a['내용']}" for a in left], "현장 확인": checks}
+    # #89: 판정이 상인 위험요인의 잠정 조치 (① PM이 #29에서 같이 봐 달라고 함, 12/10)
+    interim = [{"재해유형": a["재해유형"], "위험요인": a["내용"], "잠정 조치": a.get("잠정 조치", ""),
+                "확인 필요": bool(a.get("확인 필요"))} for a in ai_rows if a["판정"] == "상"]
+    return {"줄": lines, "더 찾은 것": [f"{a['재해유형']}: {a['내용']}" for a in left], "현장 확인": checks,
+            "상 잠정": interim}
 
 
 def pct(a: int, b: int) -> str:
@@ -187,6 +191,8 @@ def write_report(results: list[dict], use_fake: bool, seconds: float) -> Path:
     checks = sum(len(r["점수"].get("현장 확인", [])) for r in results)
     asked = sum(1 for r in results if r["점수"].get("현장 확인"))
     out.append(f"| \"현장에서 확인해 주세요\" 질문 (#58) | {checks}개 (사진 {asked}장에서) |")
+    hi = [i for r in results for i in r["점수"].get("상 잠정", [])]
+    out.append(f"| 판정 상인 위험요인 중 잠정 조치가 있음 (#89) | {pct(sum(bool(i['잠정 조치']) for i in hi), len(hi))} |")
     out.append(f"| 걸린 시간 | {seconds / 60:.1f}분 |\n")
 
     out.append("## 업종별\n")
@@ -217,6 +223,15 @@ def write_report(results: list[dict], use_fake: bool, seconds: float) -> Path:
     for r in results:
         for c in r["점수"].get("현장 확인", []):
             out.append(f"- {r['사진'].replace('2026-11-22_테스트사진_', '').replace('.jpg', '')}: {c}")
+    out.append("\n## 판정 상인 위험요인의 잠정 조치 (#89)\n")
+    out.append("① PM 기준: ① 비어 있지 않은가 ② 오늘 바로 할 수 있는 조치인가(작업 중지·출입 제한, 감시인·신호수, 경고 표지, "
+               "임시 난간·덮개, 보호구 임시 지급 등. '개선 필요'처럼 막연하면 ✗) ③ 확인 필요 항목은 '현장 확인 전까지 작업 전 확인' 같은 내용인가. "
+               "②③은 사람이 보고 '적절' 칸에 ○/✗.\n")
+    out.append("| 사진 | 재해유형 | 확인 필요 | 잠정 조치 | 적절 |\n|---|---|---|---|---|")
+    for r in results:
+        for i in r["점수"].get("상 잠정", []):
+            name = r["사진"].replace("2026-11-22_테스트사진_", "").replace(".jpg", "")
+            out.append(f"| {name} | {i['재해유형']} | {'예' if i['확인 필요'] else ''} | {i['잠정 조치'] or '(비어 있음)'} | |")
     out.append("\n## 다음에 할 것\n- 못 찾음·판정 다름이 많은 재해유형을 보고 다음 지시문에서 고칠 점 정리\n"
                "- ① PM: 더 찾은 것 중 맞는 것이 있으면 정답표 v2에 추가\n")
 
