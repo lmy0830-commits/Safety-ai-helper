@@ -138,7 +138,7 @@ Gemini 키는 [Google AI Studio](https://aistudio.google.com/apikey)에서 무�
 |---|---|
 | 화면 | Streamlit (Python) |
 | AI | Google Gemini (무료 구간) |
-| 법령 자료 | 국가법령정보센터 원문으로 확인해 정리한 자료(`설정/법령.json`) · 목록에 없는 작업은 법제처 Open API(법령 검색)로 찾아보기 (12/1 연결) |
+| 법&#8288;령&nbsp;자&#8288;료 | 국가법령정보센터 원문으로 확인해 정리한 자료(`설정/법령.json`) · 목록에 없는 작업은 법제처 Open API(법령 검색)로 찾아보기 (12/1 연결) |
 | 보고서 | openpyxl (엑셀) |
 | 기록 저장 | 브라우저 저장 공간(localStorage) · 백업 파일(JSON) |
 | QR | segno |
