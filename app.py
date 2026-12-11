@@ -62,6 +62,10 @@ st.html(
     # 왼쪽 메뉴를 펼쳤을 때 스택형 로고가 너무 작지 않게 (Streamlit 기본은 높이 32px까지)
     " [data-testid='stSidebarHeader'] { height: auto; padding-top: 1.25rem; padding-bottom: 0.75rem; align-items: flex-start; }"
     " [data-testid='stSidebarHeader'] [data-testid='stSidebarLogo'] { height: 64px; max-width: 100%; }"
+    # 12/11: 휴대폰에서 단계 제목이 '사업장 정 / 보'처럼 글자 중간에서 끊겨서,
+    # 제목은 단어 단위로만 줄을 바꾸고, 휴대폰에서는 글자를 줄여 한 줄에 들어가게 한다 (조치·TBM 화면의 ui.py와 같은 23px)
+    " h1, h2, h3 { word-break: keep-all; }"
+    " @media (max-width: 640px) { .stApp h1 { font-size: 23px !important; } }"
     # 메뉴 묶음 이름(위험성평가 6단계 / 평가 뒤 현장 관리)을 굵게 (12/3)
     " [data-testid='stNavSectionHeader'] p { font-weight: 700; }"
     # 휴대폰에서 왼쪽 위 >> 버튼이 메뉴라는 걸 알 수 있게 '메뉴' 글자를 붙인다 (12/4)
