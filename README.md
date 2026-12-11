@@ -217,6 +217,8 @@ Gemini 키는 [Google AI Studio](https://aistudio.google.com/apikey)에서 무�
 
 [MIT 라이선스](LICENSE)로 공개합니다. 누구나 자유롭게 쓰고 고치고 나눌 수 있으며, 다시 나눌 때는 저작권 표시(© 2026 Safety-ai-helper 팀)와 라이선스 문구를 함께 남겨 주세요. 법령 원문과 테스트 사진 등 다른 곳에서 가져온 공개 자료는 각 자료의 원래 이용 조건(예: 공공누리)을 따릅니다.
 
+---
+
 ## Acknowledgments
 
 이 프로젝트는 2026학년도 2학기 한양대학교 산업융합학부
