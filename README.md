@@ -26,6 +26,12 @@
 
 🚧 **11월 30일 첫 공개** 뒤에도 사용자 의견을 받아 계속 고치고 있어요. 최종 발표는 12월 16일입니다.
 
+<b>실무자 매뉴얼</b>: 사용 설명서입니다. 준비물부터 6단계, 조치·TBM·근로자 QR, 자주 막히는 곳까지 A4 9쪽으로 정리했습니다. 출력해서 현장에 두고 보세요.<br>
+<a href="https://github.com/lmy0830-commits/Safety-ai-helper/raw/main/docs/04_%ED%99%8D%EB%B3%B4/%EC%82%AC%EC%9A%A9%EC%84%A4%EB%AA%85%EC%84%9C/2026-12-15_%EC%82%AC%EC%9A%A9%EC%84%A4%EB%AA%85%EC%84%9C_%EC%8B%A4%EB%AC%B4%EC%9E%90%EC%9A%A9_v1.pdf"><b>매뉴얼 다운로드 (PDF)</b></a>
+
+<b>튜토리얼</b>: 가상 회사 「가나포장」으로 1단계부터 근로자 QR까지 적힌 대로 입력하며 15분 안에 끝까지 해 봅니다. 예시 사진 3장도 함께 받아 주세요.<br>
+<a href="https://github.com/lmy0830-commits/Safety-ai-helper/raw/main/docs/04_%ED%99%8D%EB%B3%B4/%EC%82%AC%EC%9A%A9%EC%84%A4%EB%AA%85%EC%84%9C/2026-12-15_%EB%94%B0%EB%9D%BC%ED%95%B4%EB%B3%B4%EA%B8%B0_%EA%B0%80%EC%83%81%ED%9A%8C%EC%82%AC_v1.pdf"><b>튜토리얼 다운로드 (PDF)</b></a> · 예시 사진 <a href="https://github.com/lmy0830-commits/Safety-ai-helper/raw/main/%ED%85%8C%EC%8A%A4%ED%8A%B8%EC%9E%90%EB%A3%8C/2026-11-22_%ED%85%8C%EC%8A%A4%ED%8A%B8%EC%82%AC%EC%A7%84_%EC%A0%9C%EC%A1%B0_01.jpg">A</a> · <a href="https://github.com/lmy0830-commits/Safety-ai-helper/raw/main/%ED%85%8C%EC%8A%A4%ED%8A%B8%EC%9E%90%EB%A3%8C/2026-11-22_%ED%85%8C%EC%8A%A4%ED%8A%B8%EC%82%AC%EC%A7%84_%EC%A0%9C%EC%A1%B0_02.jpg">B</a> · <a href="https://github.com/lmy0830-commits/Safety-ai-helper/raw/main/%ED%85%8C%EC%8A%A4%ED%8A%B8%EC%9E%90%EB%A3%8C/2026-11-22_%ED%85%8C%EC%8A%A4%ED%8A%B8%EC%82%AC%EC%A7%84_%EC%A0%9C%EC%A1%B0_05.jpg">C</a>
+
 </div>
 
 ---
@@ -71,8 +77,6 @@ AHCHA!는 생성형 AI로 위험요인을 먼저 찾아 주고, 근로자가 겪
 | 현장을 돌며 항목마다 적합·부적합·해당없음을 고르고, 부적합이면 무엇이 문제인지 메모를 남깁니다 | 작업 설명과 현장 사진으로 위험을 높음·중간·낮음(상·중·하)으로 판정하고 대책을 알려줍니다 | 결과를 위험성평가표 엑셀 양식에 채워 내려받습니다. 인쇄해서 서명하면 위험성평가 기록으로 씁니다 |
 
 > 💡 AI를 쓰지 않고 미리 만든 예시로 3~6단계를 둘러보려면 **"예시로 체험하기"** 버튼을 눌러 주세요.
->
-> 📄 **[사용 설명서 PDF 받기](https://github.com/lmy0830-commits/Safety-ai-helper/raw/main/docs/04_%ED%99%8D%EB%B3%B4/%EC%82%AC%EC%9A%A9%EC%84%A4%EB%AA%85%EC%84%9C/2026-12-15_%EC%82%AC%EC%9A%A9%EC%84%A4%EB%AA%85%EC%84%9C_%EC%8B%A4%EB%AC%B4%EC%9E%90%EC%9A%A9_v1.pdf)** ([미리 보기](docs/04_홍보/사용설명서/2026-12-15_사용설명서_실무자용_v1.pdf)): 준비물부터 6단계, 조치·TBM·근로자 QR, 자주 막히는 곳까지 A4 9쪽으로 정리했습니다. 출력해서 현장에 두고 보세요.
 
 <b>30초 시연 영상</b>: 1단계부터 6단계 보고서, 근로자 QR까지 실제 화면이 이어지는 모습입니다.
 
