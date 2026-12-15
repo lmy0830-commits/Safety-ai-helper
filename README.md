@@ -270,7 +270,7 @@ Gemini 키는 [Google AI Studio](https://aistudio.google.com/apikey)에서 무�
 | 김세영 | 기술혁신대학 정보공학전공 | seyoung12368@gmail.com |
 | 임민영 | 기술혁신대학 정보공학전공 | lmy0830@gmail.com |
 | 이정원 | 기술혁신대학 정보공학전공 | leejungwon123477@gmail.com |
-| 조민영 | 기술혁신대학 정보공학전공 | whalsud0903@hanyang.ac.kr |
+| 조민영 | 기술혁신대학 정보공학전공 | whalsdud0903@hanyang.ac.kr |
 
 ### 라이선스
 
