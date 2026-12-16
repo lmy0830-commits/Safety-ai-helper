@@ -213,7 +213,7 @@ Gemini 키는 [Google AI Studio](https://aistudio.google.com/apikey)에서 무�
 > <br><sub>— 제조업 · 자동차 부품 제조공장 안전 담당자 (1차 체험)</sub>
 
 - 가장 도움이 된 기능: **조치 관리** (14명 중 8명)
-- 채널: [Instagram @ahcha_safety](https://www.instagram.com/ahcha_safety/) · [YouTube @ahcha_safety](https://www.youtube.com/@ahcha_safety) · GitHub ⭐ 54 (12/15)
+- 채널: [Instagram @ahcha_safety](https://www.instagram.com/ahcha_safety/) · [YouTube @ahcha_safety](https://www.youtube.com/@ahcha_safety) · GitHub ⭐ 59 (12/16)
 - 기록: [홍보 기록](docs/04_홍보/홍보기록.md) · [실무자 의견](docs/04_홍보/실무자의견.md) · [2차 체험 결과](docs/04_홍보/2026-12-13_2차체험의견_결과_v1.md) · [카드뉴스](docs/04_홍보/카드뉴스/)
 
 ## 🚧 LIMITS · 한계와 다음 과제
